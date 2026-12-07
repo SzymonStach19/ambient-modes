@@ -1,0 +1,124 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const L = require('../../apps/szs_ambient/looks');
+const S = require('../../apps/szs_ambient/scenes');
+const Z = require('../../apps/szs_ambient/zones');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'szs-ambient-'));
+const quiet = { info() {}, warn() {} };
+const RED = { rgb: [255, 0, 0], bright: 100 }, BLUE = { rgb: [0, 70, 255], bright: 80 }, YEL = { rgb: [255, 230, 0], bright: 100 };
+const light = (name) => ({ name, part: 'upper', x: 0.5, y: 0.5 });
+
+module.exports = [
+    ['a mode with its own look shows it, others the everyday look', () => {
+        const s = L.defaultSet();
+        s.modes.hybrid = null;
+        assert.deepStrictEqual(L.lookFor(s, 'sportplus').color.rgb, [255, 0, 0]);
+        assert.strictEqual(L.lookFor(s, 'hybrid'), s.base);
+        assert.strictEqual(L.lookFor(s, null), s.base);
+        s.modesOn = false;
+        assert.strictEqual(L.lookFor(s, 'sportplus'), s.base);
+    }],
+    ['shared colours when the profile option is off, a guest or no profile', () => {
+        const looks = L.createLooks({ file: null, log: quiet });
+        assert.strictEqual(looks.keyFor(false, 'u1', false), 'shared');
+        assert.strictEqual(looks.keyFor(true, 'u1', true), 'shared');
+        assert.strictEqual(looks.keyFor(true, null, false), 'shared');
+        assert.strictEqual(looks.keyFor(true, 'u1', false), 'u1');
+        assert.strictEqual(looks.keyFor(true, '../etc', false), 'shared');
+    }],
+    ['each profile keeps its own colours, a new one starts from the shared ones', () => {
+        const file = path.join(tmp(), 'looks.json');
+        const looks = L.createLooks({ file, log: quiet });
+        looks.update('shared', (s) => { s.base.color = BLUE; });
+        looks.update('u1', (s) => { s.base.color = RED; });
+        assert.deepStrictEqual(looks.set('u2').base.color, BLUE);
+        assert.deepStrictEqual(looks.set('u1').base.color, RED);
+        assert.deepStrictEqual(looks.set('shared').base.color, BLUE);
+        // kept across a restart
+        const again = L.createLooks({ file, log: quiet });
+        assert.deepStrictEqual(again.set('u1').base.color, RED);
+        assert.deepStrictEqual(again.set('u2').base.color, BLUE);
+        again.name('u1', 'Szymon');
+        assert.deepStrictEqual(again.names().filter((n) => n.key === 'u1')[0].name, 'Szymon');
+        again.resetProfile('u1');
+        assert.deepStrictEqual(again.set('u1').base.color, BLUE);
+    }],
+    ['a broken file is put aside and the app starts fresh', () => {
+        const file = path.join(tmp(), 'looks.json');
+        fs.writeFileSync(file, '{ not json');
+        const looks = L.createLooks({ file, log: quiet });
+        assert.ok(fs.existsSync(file + '.bad'));
+        assert.deepStrictEqual(looks.set('shared').base.color, L.defaultSet().base.color);
+    }],
+    ['looks are cleaned: colours clamped, bad zones and animations dropped, at most 5 cycle colours', () => {
+        const l = L.cleanLook({ color: { rgb: [300, -5, 10.4], bright: 150 }, zones: { dash: 'car', front: { rgb: [1, 2] }, nope: RED },
+            anim: 'rainbow', colors: [RED, RED, RED, RED, RED, RED, 'x'], speed: 9 });
+        assert.deepStrictEqual(l.color, { rgb: [255, 0, 10], bright: 100 });
+        assert.deepStrictEqual(l.zones, { dash: 'car' });
+        assert.strictEqual(l.anim, 'solid');
+        assert.strictEqual(l.colors.length, 5);
+        assert.strictEqual(l.speed, 2);
+    }],
+    ['zones: each light name lands in its zone', () => {
+        assert.strictEqual(Z.zoneOf(light('Dash line centre')), 'dash');
+        assert.strictEqual(Z.zoneOf(light('Driver front door line')), 'front');
+        assert.strictEqual(Z.zoneOf(light('Passenger rear door pocket')), 'rear');
+        assert.strictEqual(Z.zoneOf(light('Footwell driver rear')), 'footwell');
+        assert.strictEqual(Z.zoneOf(light('Console line driver front')), 'console');
+        assert.strictEqual(Z.zoneOf(light('Cupholder front')), 'console');
+        assert.strictEqual(Z.zoneOf(light('Sunroof rear left')), 'roof');
+        assert.strictEqual(Z.zoneOf(light('Light 7F')), 'roof');
+    }],
+    ['a zone gets its own colour, a zone given to the car is left to it', () => {
+        const look = { color: BLUE, zones: { footwell: RED, dash: 'car' }, anim: 'solid' };
+        const r = L.sceneOf(look, Z.zoneOf);
+        assert.deepStrictEqual(r.carZones, ['dash']);
+        assert.deepStrictEqual(S.lightAt(r.scene, light('Footwell driver front'), 0), RED);
+        assert.deepStrictEqual(S.lightAt(r.scene, light('Driver front door line'), 0), BLUE);
+    }],
+    ['the car\'s own colour everywhere is no scene', () => {
+        const r = L.sceneOf({ color: null, zones: {}, anim: 'solid' }, Z.zoneOf);
+        assert.strictEqual(r.scene, null);
+        assert.strictEqual(r.carZones.length, Z.ZONES.length);
+        // ... but a zone with a colour still is one, the rest the car's
+        const z = L.sceneOf({ color: null, zones: { footwell: RED }, anim: 'solid' }, Z.zoneOf);
+        assert.ok(z.scene);
+        assert.strictEqual(z.carZones.indexOf('footwell'), -1);
+    }],
+    ['Przenikanie flows through the driver\'s colours in turn and back to the first', () => {
+        const look = { color: RED, zones: {}, anim: 'cycle', colors: [RED, { rgb: [255, 80, 0], bright: 100 }, YEL], speed: 2 };
+        const sc = L.sceneOf(look, Z.zoneOf).scene, l = light('Dash line centre');
+        assert.strictEqual(sc.kind, 'cycle');
+        assert.ok(S.moves(sc));
+        assert.deepStrictEqual(S.lightAt(sc, l, 0).rgb, [255, 0, 0]);
+        assert.deepStrictEqual(S.lightAt(sc, l, 5000).rgb, [255, 80, 0]);
+        assert.deepStrictEqual(S.lightAt(sc, l, 10000).rgb, [255, 230, 0]);
+        assert.deepStrictEqual(S.lightAt(sc, l, 15000).rgb, [255, 0, 0]);
+        // half way between red and orange: in between, no jump
+        const mid = S.lightAt(sc, l, 2500).rgb;
+        assert.ok(mid[1] > 20 && mid[1] < 60, String(mid));
+        // slow is slower
+        const slow = L.sceneOf(Object.assign({}, look, { speed: 1 }), Z.zoneOf).scene;
+        assert.ok(S.lightAt(slow, l, 5000).rgb[1] < 80);
+    }],
+    ['Przenikanie with fewer than two colours is the look\'s still colour', () => {
+        const sc = L.sceneOf({ color: BLUE, zones: {}, anim: 'cycle', colors: [RED] }, Z.zoneOf).scene;
+        assert.strictEqual(sc.kind, 'solid');
+        assert.deepStrictEqual(S.lightAt(sc, light('Dash line centre'), 0), BLUE);
+    }],
+    ['a change blends from the old colour to the new one, then stays on the new', () => {
+        const next = L.sceneOf({ color: RED, zones: {}, anim: 'solid' }, Z.zoneOf).scene, l = light('Dash line centre');
+        const b = L.blendTo(next, () => BLUE);
+        assert.strictEqual(b.kind, 'blend');
+        assert.strictEqual(S.lasts(b), 1500);
+        assert.strictEqual(b.then, next);
+        assert.deepStrictEqual(S.lightAt(b, l, 0), BLUE);
+        assert.deepStrictEqual(S.lightAt(b, l, 1500), RED);
+        const mid = S.lightAt(b, l, 750);
+        assert.ok(mid.rgb[0] > 100 && mid.rgb[2] > 20, JSON.stringify(mid));
+        assert.strictEqual(L.blendTo(null, () => BLUE), null);
+        assert.strictEqual(L.blendTo(next, null), next);
+    }],
+];

@@ -1,0 +1,169 @@
+'use strict';
+/*
+ * main.js on a made-up head unit: the kit's mgu.run and Diag replaced, the car's signals sent by hand, the screen's
+ * buttons pressed through the model pages.draw gets. Checks what reaches the light modules.
+ */
+const assert = require('assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const Module = require('module');
+const R = require('../../tools/kitpath');
+const APP = path.join(R, 'apps', 'szs_ambient');
+const { BUSES } = require(path.join(APP, 'lin'));
+
+const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+const quiet = { info() {}, warn() {}, error() {} };
+
+/** A body module with one light per zone kind on each bus: bus 1 dash (0x15) + footwell (0x01), bus 2 door (0x05). */
+function bdc() {
+    const writes = [], buses = [[0x15, 0x01], [0x05]];
+    const read = (bus) => {
+        const out = [0x62].concat(BUSES[bus].read);
+        for (let i = 0; i < 26; i++) out.push.apply(out, buses[bus][i] ? [buses[bus][i], 0, 0, 0, 100, 0, 0, 0, 0, 0] : [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        return out;
+    };
+    return {
+        writes,
+        physical(t, sid, data) {
+            if (sid === 0x22 && data[0] === 0xf1) return Promise.resolve([0x62, 0xf1, data[1], 0x0f, 0x26, 0x80]);
+            if (sid === 0x22) return Promise.resolve(read(data[0] === BUSES[0].read[0] ? 0 : 1));
+            writes.push({ bus: data[0] === BUSES[0].write[0] ? 0 : 1, nad: data[2], on: data[3], bright: data[4], rgb: [data[5], data[6], data[7]] });
+            return Promise.resolve([0x6e, data[0], data[1]]);
+        },
+        functional() { return Promise.resolve(new Map()); },
+    };
+}
+
+async function boot(opts) {
+    const o = opts || {};
+    const car = bdc(), handlers = {}, events = {}, values = { active: true, perProfile: !!o.perProfile }, onChange = [];
+    let started = null, model = null;
+    const fakeMgu = { run(app) { started = app; } };
+    class FakeDiag { constructor() { this.available = true; this.error = null; } init() { return Promise.resolve(this); }
+        physical(a, b, c, d, e, f) { return car.physical(a, b, c, d, e, f); } functional(a, b, c) { return car.functional(a, b, c); } }
+    // fresh copies of the app's modules for each boot, with the kit's mgu and diag faked
+    Object.keys(require.cache).forEach((k) => { if (k.indexOf(APP) === 0) delete require.cache[k]; });
+    const real = Module._resolveFilename;
+    Module._resolveFilename = function (req, parent) {
+        if (req === './kit/mgu') return 'fake:mgu';
+        if (req === './kit/diag') return 'fake:diag';
+        return real.apply(this, arguments);
+    };
+    require.cache['fake:mgu'] = { id: 'fake:mgu', filename: 'fake:mgu', loaded: true, exports: fakeMgu };
+    require.cache['fake:diag'] = { id: 'fake:diag', filename: 'fake:diag', loaded: true, exports: { Diag: FakeDiag } };
+    const cfg = require(path.join(APP, 'config'));
+    cfg.findAfterMs = 5; cfg.othersCheckMs = 60000;
+    const P = require(path.join(APP, 'pages'));
+    const draw = P.draw;
+    P.draw = (tab, cv, t, m) => { model = m; return draw(tab, cv, t, m); };
+    require(path.join(APP, 'main'));
+    Module._resolveFilename = real;
+    const { Canvas } = require(path.join(R, 'kit', 'runtime', 'canvas'));
+    const ctx = {
+        log: quiet, dataDir: o.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'szs-ambient-main-')), spec: { version: 'test' },
+        theme: () => ({ accent: '#4d9fff', text: '#ffffff' }),
+        canvas: (w, h) => { const cv = new Canvas(w, h); cv.own = true; cv.target = () => cv; return cv; },
+        ui: { isVisible: () => true, image() {}, onVisible() {}, onFocus() {} },
+        settings: { get: (k) => values[k], set: (k, v) => { values[k] = v; onChange.forEach((f) => f(k)); }, onChange: (f) => onChange.push(f) },
+        signals: {
+            watch(iface, inst, h) { handlers[iface + '/' + inst] = h; return Promise.resolve({ proxy: { iface } }); },
+            on(p, ev, fn) { events[ev] = fn; return Promise.resolve(); },
+        },
+        onTab(fn) { ctx.tab = fn; },
+    };
+    await started.start(ctx);
+    await wait(80);
+    const send = (iface, inst, field, v) => handlers[iface + '/' + inst][field](v);
+    return { car, ctx, values, model: () => model, send, events, dir: ctx.dataDir };
+}
+const FES = 'de.bmw.infotainment.drivingexcitement.FES';
+const SESSION = 'de.bmw.infotainment.personalization.SessionManager';
+const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
+const last = (car, bus) => car.writes.filter((w) => w.bus === bus && w.on === 1).pop();
+
+module.exports = [
+    ['starts with the everyday colour, a PHEV mode then blends to its own', async () => {
+        const h = await boot();
+        assert.deepStrictEqual(last(h.car, 1).rgb, [0, 70, 254]);              // BMW blue
+        h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 23 });   // PHEV Sport+
+        await wait(400);
+        const mid = last(h.car, 1).rgb;
+        assert.ok(mid[0] > 0 && mid[0] < 254, 'blending: ' + mid);
+        await wait(1500);
+        assert.deepStrictEqual(last(h.car, 1).rgb, [254, 0, 0]);               // Sport+ red
+        assert.strictEqual(h.model().mode, 'sportplus');
+        // 22 is no driving mode: the colour stays
+        const n = h.car.writes.length;
+        h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 22 });
+        await wait(100);
+        assert.strictEqual(h.model().mode, 'sportplus');
+        assert.ok(h.car.writes.slice(n).every((w) => w.rgb[0] === 254 || w.on === 0));
+    }],
+    ['the screen\'s buttons: a colour for the footwells, then Przenikanie for Hybrid', async () => {
+        const h = await boot();
+        const m = () => h.model();
+        m().act.zone('footwell');
+        await wait(20);
+        m().act.color([255, 255, 255]);
+        await wait(300);
+        const foot = h.car.writes.filter((w) => w.bus === 0 && w.nad === 2 && w.on === 1).pop();
+        assert.deepStrictEqual(foot.rgb, [254, 254, 254]);
+        // Hybrid gets its own look, Przenikanie through red, orange, yellow
+        m().act.editMode('hybrid');
+        await wait(20);
+        m().act.ownLook();
+        m().act.anim('cycle');
+        m().act.clearColors();
+        [[255, 0, 0], [255, 80, 0], [255, 230, 0]].forEach((c) => m().act.color(c));
+        await wait(20);
+        assert.deepStrictEqual(m().set.modes.hybrid.colors.map((c) => c.rgb), [[255, 0, 0], [255, 80, 0], [255, 230, 0]]);
+        m().act.color([255, 80, 0]);                       // a tap on one in the cycle takes it out
+        await wait(20);
+        assert.strictEqual(m().set.modes.hybrid.colors.length, 2);
+        h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', 'PHEV_HYBRID_ECO');
+        await wait(300);
+        assert.strictEqual(m().mode, 'hybrid');
+        // every row of BMW's menu stays the same: no setting was added by editing
+        assert.deepStrictEqual(Object.keys(h.values).sort(), ['active', 'perProfile']);
+    }],
+    ['separate colours per BMW profile, a guest uses the shared ones', async () => {
+        const h = await boot({ perProfile: true });
+        const m = () => h.model();
+        h.send(SESSION, SESSION, 'currentUserAccountReference', { currentUserAccountReference: 'acc-1' });
+        h.send(ACCOUNT, 'acc-1', 'firstName', 'Szymon');
+        await wait(30);
+        assert.strictEqual(m().key, 'acc-1');
+        m().act.color([255, 40, 170]);                     // Szymon: pink
+        await wait(300);
+        assert.deepStrictEqual(last(h.car, 1).rgb, [254, 40, 170]);
+        // another driver signs in: the shared (blue) colours copied for them, blended to
+        h.events.currentUserOnChange({ currentUserAccountReference: 'acc-2' });
+        await wait(1900);
+        assert.strictEqual(m().key, 'acc-2');
+        assert.deepStrictEqual(last(h.car, 1).rgb, [0, 70, 254]);
+        // a guest
+        h.send(ACCOUNT, 'acc-2', 'type', 'GUEST');
+        await wait(30);
+        assert.strictEqual(m().key, 'shared');
+        // back to Szymon: pink again, kept in looks.json
+        h.events.currentUserOnChange('acc-1');
+        await wait(1900);
+        assert.deepStrictEqual(last(h.car, 1).rgb, [254, 40, 170]);
+        const saved = JSON.parse(fs.readFileSync(path.join(h.dir, 'looks.json'), 'utf8'));
+        assert.strictEqual(saved.profiles['acc-1'].name, 'Szymon');
+        // the option off: everybody the shared colours
+        h.ctx.settings.set('perProfile', false);
+        await wait(30);
+        assert.strictEqual(m().key, 'shared');
+    }],
+    ['switched off in the settings: the car\'s own colour, nothing more written', async () => {
+        const h = await boot();
+        h.ctx.settings.set('active', false);
+        await wait(100);
+        assert.ok(h.car.writes.some((w) => w.nad === 0 && w.on === 0));
+        const n = h.car.writes.filter((w) => w.on === 1).length;
+        h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', 2);
+        await wait(200);
+        assert.strictEqual(h.car.writes.filter((w) => w.on === 1).length, n);
+        assert.ok(h.model().notice);
+    }],
+];

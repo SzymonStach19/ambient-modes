@@ -1,0 +1,45 @@
+{
+  "id": "szs_ambient",
+  "title": "Ambient",
+  "description": "Oświetlenie ambientowe w dowolnym kolorze, osobno dla każdej strefy (deska, drzwi, konsola, podłoga, dach), z widokiem kabiny z góry. Własny wygląd dla każdego trybu jazdy, także hybrydowych (Sport+, Sport, Sport Individual, Hybrid, Electric, Adaptive), płynne przejście przy zmianie trybu, przenikanie między wybranymi kolorami i opcjonalnie osobne kolory dla każdego profilu kierowcy BMW",
+  "version": "0.1.0",
+  "mguAppStartType": "autostart",
+  "vendor": "custom",
+  "loggingId": "OAAB",
+  "iconGlyph": "light",
+  "signals": {
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "_optional": "the driving mode: a look for each mode (without it, always the everyday look)"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Ambient",
+      "buttons": [
+        ["BTN_SETTINGS", "Ustawienia"]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "active",
+      "label": "Steruj oświetleniem",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "perProfile",
+      "label": "Osobne kolory dla każdego profilu",
+      "type": "bool",
+      "default": false
+    }
+  ]
+}

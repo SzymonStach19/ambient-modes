@@ -1,0 +1,88 @@
+'use strict';
+/* The light driver (lights.js) through the gate on a made-up body module: what reaches the LIN modules. */
+const assert = require('assert');
+const { Lights } = require('../../apps/szs_ambient/lights');
+const { gate } = require('../../apps/szs_ambient/gate');
+const { BUSES } = require('../../apps/szs_ambient/lin');
+const L = require('../../apps/szs_ambient/looks');
+const Z = require('../../apps/szs_ambient/zones');
+const D = require('../../apps/szs_ambient/drive');
+
+const quiet = { info() {}, warn() {}, error() {} };
+const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+
+/** A body module with bus 1: dash centre (0x15), footwell driver front (0x01); bus 2: front door line (0x05), footwell passenger (0x03). */
+function bdc() {
+    const writes = [], buses = [[0x15, 0x01], [0x05, 0x03]];
+    const read = (bus) => {
+        const out = [0x62].concat(BUSES[bus].read);
+        for (let i = 0; i < 26; i++) {
+            const loc = buses[bus][i];
+            out.push.apply(out, loc ? [loc, 0, 0, 0, 100, 0, 0, 0, 0, 0] : [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        }
+        return out;
+    };
+    return {
+        writes,
+        physical(t, sid, data) {
+            if (sid === 0x22 && data[0] === 0xf1) return Promise.resolve([0x62, 0xf1, data[1], 0x0f, 0x26, 0x80]);
+            if (sid === 0x22) return Promise.resolve(read(data[0] === BUSES[0].read[0] ? 0 : 1));
+            writes.push({ t, bus: data[0] === BUSES[0].write[0] ? 0 : 1, nad: data[2], on: data[3], bright: data[4], rgb: [data[5], data[6], data[7]] });
+            return Promise.resolve([0x6e, data[0], data[1]]);
+        },
+        functional() { return Promise.resolve(new Map()); },
+    };
+}
+
+async function start() {
+    const b = bdc(), lights = new Lights({ diag: gate(b), log: quiet, checkMs: 30 });
+    await lights.find();
+    return { b, lights };
+}
+const lastOn = (b, bus, nad) => b.writes.filter((w) => w.bus === bus && (w.nad === nad || w.nad === 0)).pop();
+
+module.exports = [
+    ['the modules are found and named into zones', async () => {
+        const { lights } = await start();
+        assert.strictEqual(lights.lights.length, 4);
+        assert.deepStrictEqual(lights.lights.map((l) => Z.zoneOf(l)).sort(), ['dash', 'footwell', 'footwell', 'front']);
+        lights.stop();
+    }],
+    ['a PHEV mode change puts that mode\'s colour on every light', async () => {
+        const { b, lights } = await start();
+        const set = L.defaultSet();
+        set.modes.electric = { color: { rgb: [0, 170, 255], bright: 90 }, zones: {}, anim: 'solid', colors: [], speed: 2 };
+        // the car sends 20 (PHEV_ELECTRIC_STANDARD): not Eco Pro, Electric
+        const mode = D.modeOf({ actualValueModeDrivingExperience: 20 }).mode;
+        lights.show(L.sceneOf(L.lookFor(set, mode), Z.zoneOf).scene);
+        await wait(150);
+        [[0, 1], [0, 2], [1, 1], [1, 2]].forEach((x) => assert.deepStrictEqual(lastOn(b, x[0], x[1]).rgb, [0, 170, 254], JSON.stringify(x)));
+        assert.strictEqual(lastOn(b, 0, 1).bright, 90);
+        lights.stop();
+    }],
+    ['a zone with its own colour and a zone left to the car', async () => {
+        const { b, lights } = await start();
+        const look = { color: { rgb: [0, 70, 255], bright: 80 }, zones: { footwell: { rgb: [254, 254, 254], bright: 50 }, dash: 'car' }, anim: 'solid' };
+        const r = L.sceneOf(look, Z.zoneOf);
+        lights.carOwn('zones', (l) => r.carZones.indexOf(Z.zoneOf(l)) >= 0);
+        lights.show(r.scene);
+        await wait(150);
+        const byLoc = (loc) => { const l = lights.lights.filter((x) => x.loc === loc)[0]; return lastOn(b, l.bus, l.nad); };
+        assert.deepStrictEqual(byLoc(0x01).rgb, [254, 254, 254]);     // footwell
+        assert.deepStrictEqual(byLoc(0x03).rgb, [254, 254, 254]);     // footwell
+        assert.deepStrictEqual(byLoc(0x05).rgb, [0, 70, 254]);        // door: the look's colour
+        // the dash is the car's: never given a colour by NAD (a bus-wide write only when every light of the bus is ours)
+        assert.ok(!b.writes.some((w) => w.bus === 0 && w.nad === 1 && w.on === 1));
+        lights.stop();
+    }],
+    ['the car\'s own colour gives every bus back', async () => {
+        const { b, lights } = await start();
+        lights.show(L.sceneOf({ color: { rgb: [255, 0, 0], bright: 100 }, zones: {}, anim: 'solid' }, Z.zoneOf).scene);
+        await wait(100);
+        lights.carColour();
+        await wait(100);
+        assert.ok(b.writes.some((w) => w.bus === 0 && w.nad === 0 && w.on === 0));
+        assert.ok(b.writes.some((w) => w.bus === 1 && w.nad === 0 && w.on === 0));
+        lights.stop();
+    }],
+];
