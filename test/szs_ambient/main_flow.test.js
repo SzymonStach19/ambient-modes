@@ -79,17 +79,19 @@ const FES = 'de.bmw.infotainment.drivingexcitement.FES';
 const SESSION = 'de.bmw.infotainment.personalization.SessionManager';
 const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
 const last = (car, bus) => car.writes.filter((w) => w.bus === bus && w.on === 1).pop();
+/** The light's colour, within what lights.js counts as the same (a blend may end 1-2 short of it: not written again). */
+const near = (got, want, what) => assert.ok(got.every((x, i) => Math.abs(x - want[i]) < 3), (what || '') + ' ' + got + ' is not ' + want);
 
 module.exports = [
     ['starts with the everyday colour, a PHEV mode then blends to its own', async () => {
         const h = await boot();
-        assert.deepStrictEqual(last(h.car, 1).rgb, [0, 70, 254]);              // BMW blue
+        near(last(h.car, 1).rgb, [0, 70, 254]);              // BMW blue
         h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 23 });   // PHEV Sport+
         await wait(400);
         const mid = last(h.car, 1).rgb;
         assert.ok(mid[0] > 0 && mid[0] < 254, 'blending: ' + mid);
         await wait(1500);
-        assert.deepStrictEqual(last(h.car, 1).rgb, [254, 0, 0]);               // Sport+ red
+        near(last(h.car, 1).rgb, [254, 0, 0]);               // Sport+ red
         assert.strictEqual(h.model().mode, 'sportplus');
         // 22 is no driving mode: the colour stays
         const n = h.car.writes.length;
@@ -134,12 +136,12 @@ module.exports = [
         assert.strictEqual(m().key, 'acc-1');
         m().act.color([255, 40, 170]);                     // Szymon: pink
         await wait(300);
-        assert.deepStrictEqual(last(h.car, 1).rgb, [254, 40, 170]);
+        near(last(h.car, 1).rgb, [254, 40, 170]);
         // another driver signs in: the shared (blue) colours copied for them, blended to
         h.events.currentUserOnChange({ currentUserAccountReference: 'acc-2' });
         await wait(1900);
         assert.strictEqual(m().key, 'acc-2');
-        assert.deepStrictEqual(last(h.car, 1).rgb, [0, 70, 254]);
+        near(last(h.car, 1).rgb, [0, 70, 254]);
         // a guest
         h.send(ACCOUNT, 'acc-2', 'type', 'GUEST');
         await wait(30);
@@ -147,7 +149,7 @@ module.exports = [
         // back to Szymon: pink again, kept in looks.json
         h.events.currentUserOnChange('acc-1');
         await wait(1900);
-        assert.deepStrictEqual(last(h.car, 1).rgb, [254, 40, 170]);
+        near(last(h.car, 1).rgb, [254, 40, 170]);
         const saved = JSON.parse(fs.readFileSync(path.join(h.dir, 'looks.json'), 'utf8'));
         assert.strictEqual(saved.profiles['acc-1'].name, 'Szymon');
         // the option off: everybody the shared colours
