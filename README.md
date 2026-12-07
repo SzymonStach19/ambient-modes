@@ -3,20 +3,27 @@
 Oświetlenie ambientowe na iDrive 7 (MGU), pisane pod X5 xDrive45e (G05). Działa w dowolnym kolorze RGB, osobno dla
 każdej strefy kabiny. Każdy tryb jazdy, także hybrydowy, może mieć swój wygląd, a przy zmianie trybu kolor przechodzi
 płynnie w nowy. Do wyboru jest przenikanie między własnymi kolorami, a opcjonalnie każdy profil kierowcy BMW może mieć
-osobne kolory.
+osobne kolory. Można zmienić kolor jednej listwy, osobno linii i podświetlenia, i zapisać całość jako zestaw.
 
 ![Wygląd](docs/1-wyglad.png)
 
 ## Co umie
 
-- **Widok auta z góry** (`cartop.js`, lewa strona ekranu): X5 narysowany z góry z wyciętym dachem. Na zewnątrz
-  widać karoserię z połyskiem lakieru, nerki, reflektory, lusterka, szyby i tylne lampy, w środku deskę, kierownicę,
-  konsolę i fotele. Każda listwa LED świeci tam, gdzie siedzi w aucie, a kabina delikatnie łapie kolor ambientu. Obok
-  jest lista stref z kolorem i liczbą listew; dotknięcie strefy na liście wybiera ją do edycji. Zanim auto poda swoje
-  listwy, widać przykładowy układ (G20).
-- **Strefy:** Deska rozdzielcza, Drzwi przednie, Drzwi tylne, Konsola środkowa, Podłoga i Dach z resztą. Każda strefa
-  może mieć własny kolor albo zostać przy kolorze auta.
-- **Kolor:** 12 próbek do wyboru, odcień zmieniany co 15°, jasność co 10 %. Jest też „BMW auto”, czyli kolor z menu BMW.
+- **Ekran Wygląd w 4 krokach:** 1 Wygląd dla (Na co dzień albo tryb jazdy), 2 Gdzie, 3 Kolor, 4 Efekt. Co
+  edytujesz, wybierasz po lewej stronie ekranu:
+  - **Lista stref:** Całe auto, Deska rozdzielcza, Drzwi przednie, Drzwi tylne, Konsola środkowa, Podłoga, Dach
+    i reszta. Każda strefa ma kropkę z kolorem, który teraz świeci, i liczbę listew.
+  - **Lista listew wybranej strefy:** listwy, które auto naprawdę zgłosiło, po polsku, np. „Drzwi przód, linia
+    (kierowca)”. Dotknięcie listwy zmienia kolor tylko tej jednej, a drugie dotknięcie wraca do całej strefy. Przy
+    wielu listwach lista ma strony.
+  - **Wszystkie / Linie / Podśw.:** w strefie albo w całym aucie osobny kolor dla linii i dekorów, a osobny dla
+    podświetlenia (podłoga, klamki, kieszenie, półki).
+  - **Jak reszta kabiny:** zabiera strefie, części albo listwie własny kolor.
+  Listwy dodają się same, takie jakie auto poda (np. dach panoramiczny). Listwa, której program nie zna, trafia do
+  „Dach i reszta” jako „Listwa XX”. Zanim auto poda swoje listwy, widać przykładowy układ (G20).
+- **Zestawy** (osobna karta): zapisują cały wygląd, czyli kolory stref, linii i podświetlenia, pojedyncze listwy
+  i efekt. „Użyj” wkłada zestaw do edytowanego wyglądu. Mieści się do 8 zestawów.
+- **Kolor:** 12 próbek albo pasek 24 odcieni (co 15°), jasność co 10 %. Jest też „BMW auto”, czyli kolor z menu BMW.
 - **Animacje:**
   - **Stały.**
   - **Oddech.**
@@ -29,6 +36,7 @@ osobne kolory.
   wtedy swoje kolory i tryby; nowy profil zaczyna od kopii wspólnych. Profil Gość zawsze używa wspólnych kolorów, więc
   gość niczego nikomu nie zmieni.
 
+![Jedna listwa](docs/6-listwa.png) ![Zestawy](docs/5-zestawy.png)
 ![Tryby jazdy](docs/3-tryby.png) ![Przenikanie](docs/2-przenikanie.png)
 
 ## Poprawione dekodowanie trybów (PHEV)
@@ -62,7 +70,8 @@ Ten sam sposób, przetestowany na autach, ma `ambient_config` z cauliflowermossg
 - zapis koloru jednego modułu (`2E DA5E` / `2E E3D1`, 7 bajtów).
 
 Wszystko inne jest odrzucane, zanim dotrze do auta: sesje, resety, kodowania, procedury i inne zapisy. Kolor trzyma
-się 60 s i jest odświeżany. Gdy aplikacja przestaje działać, moduły same wracają do koloru auta po najwyżej 254 s.
+się 60 s i jest odświeżany. Gdy cała magistrala ma jeden kolor, idzie on jednym zapisem do wszystkich jej listew
+(NAD 0), więc dostają go też listwy, których sterownik nie ma na liście. Gdy aplikacja przestaje działać, moduły same wracają do koloru auta po najwyżej 254 s.
 
 **Auto zamknięte i zostawione** (`away.js`): stan `VehicleCondition` 1–3 albo head unit idący spać przy wyłączonym
 zapłonie. Wtedy aplikacja oddaje światło autu i nic nie zapisuje, żeby sterownik nadwozia mógł zasnąć. Gdy ktoś
@@ -89,6 +98,7 @@ ambient i kolory trybów albo odinstaluj go przez Store (Seats może zostać, je
   gdy w menu BMW ambient jest wyłączony. Do wyłączenia służy przełącznik **Steruj oświetleniem**. Na aucie trzeba
   sprawdzić, jak zachowuje się BMW.
 - Liczby trybów PHEV pochodzą z tego, co dekoduje Horology Cluster. Nowe wartości trafią do logu.
+- Podświetlenia głośników i tweeterów Bowers & Wilkins nie da się tak sterować: zostają w kolorze z menu BMW.
 
 ## Instalacja (przez MGU Store, gdy będziesz gotów)
 
@@ -110,6 +120,7 @@ node test/run.js
 - `drive.test.js` sprawdza pełną tabelę trybów.
 - `gate.test.js` sprawdza, co bramka odrzuca.
 - `manifest.test.js` pilnuje limitu 20 wierszy w ustawieniach.
+- `pages.test.js` rysuje każdą kartę tak jak auto (renderer GPU) i jak podgląd na komputerze.
 
 Podglądy ekranów rysuje `node tools/preview.js` (do `docs/`), a ikonę `node tools/make_icon.js apps/szs_ambient/icon.png`.
 

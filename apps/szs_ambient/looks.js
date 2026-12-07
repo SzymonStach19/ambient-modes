@@ -4,11 +4,16 @@
  * once for everybody or once per BMW driver profile. Node 8, never throws out of a public call.
  *
  * A look:    { color: { rgb: [r, g, b], bright: 0-100 } | null (null: the car's own colour),
- *              zones: { <zone id>: { rgb, bright } | 'car' } (a zone with its own colour, or given to the car),
+ *              zones: { <slot>: { rgb, bright } | 'car' }: a zone's own colour, or the zone given to the car. A slot is a
+ *                     zone ('dash'), a part of a zone ('dash:upper' its lines and decor, 'dash:lower' its lit trim:
+ *                     footwells, handles, pockets, trays) or a part of the whole cabin ('all:upper', 'all:lower'),
+ *              lights: { <light id 'bus.nad'>: { rgb, bright } | 'car' } (one light on its own),
  *              anim: 'solid' | 'breathing' | 'cycle',
  *              colors: [{ rgb, bright } x 0..5] (cycle: the colours the whole cabin flows through, in order),
  *              speed: 1 slow | 2 normal | 3 fast (breathing, cycle) }
- * A set:     { base: look, modesOn: bool, modes: { <mode>: look | null (null: the base look in that mode) } }
+ * A light's colour: its own, else its zone part's, its zone's, the cabin part's, the look's colour (colourOf).
+ * A set:     { base: look, modesOn: bool, modes: { <mode>: look | null (null: the base look in that mode) },
+ *              presets: [{ name, look } x 0..8] (saved looks, every zone's and light's colour kept) }
  * The file:  { v: 1, shared: set, profiles: { <BMW profile id>: { name, set } } }   (looks.json in the data folder,
  *            written atomically: tmp + rename, a broken file put aside as looks.json.bad)
  *
@@ -31,7 +36,13 @@ const isNum = (x) => typeof x === 'number' && isFinite(x);
 const ANIMS = ['solid', 'breathing', 'cycle'];
 const ANIM_NAMES = { solid: 'Stały', breathing: 'Oddech', cycle: 'Przenikanie' };
 const SPEED_NAMES = { 1: 'Wolno', 2: 'Średnio', 3: 'Szybko' };
-const MAX_COLORS = 5;
+const MAX_COLORS = 5, MAX_PRESETS = 8, MAX_LIGHTS = 80;
+const PARTS = ['upper', 'lower'];
+const PART_NAMES = { all: 'Wszystko', upper: 'Linie', lower: 'Podświetlenie' };
+const SLOTS = ZONES.concat(...ZONES.map((z) => PARTS.map((p) => z + ':' + p)), PARTS.map((p) => 'all:' + p));
+const LIGHT_ID = /^\d{1,2}\.\d{1,3}$/;
+/** A light's id in a look: its bus and its place on the bus (the same for a car from one search to the next). */
+const lightId = (l) => (l && typeof l.bus === 'number' && typeof l.nad === 'number' ? l.bus + '.' + l.nad : null);
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:@+={}-]{0,127}$/;
 
 function cleanColor(c) {
@@ -39,15 +50,13 @@ function cleanColor(c) {
     return { rgb: c.rgb.map((x) => clamp(Math.round(x), 0, 255)), bright: clamp(Math.round(isNum(c.bright) ? c.bright : 100), 0, 100) };
 }
 function cleanLook(l) {
-    const out = { color: null, zones: {}, anim: 'solid', colors: [], speed: 2 };
+    const out = { color: null, zones: {}, lights: {}, anim: 'solid', colors: [], speed: 2 };
     if (!l || typeof l !== 'object') return out;
     out.color = cleanColor(l.color);
-    if (l.zones && typeof l.zones === 'object') {
-        ZONES.forEach((z) => {
-            const v = l.zones[z];
-            if (v === 'car') out.zones[z] = 'car';
-            else if (cleanColor(v)) out.zones[z] = cleanColor(v);
-        });
+    const val = (v) => (v === 'car' ? 'car' : cleanColor(v));
+    if (l.zones && typeof l.zones === 'object') SLOTS.forEach((z) => { if (val(l.zones[z])) out.zones[z] = val(l.zones[z]); });
+    if (l.lights && typeof l.lights === 'object') {
+        Object.keys(l.lights).filter((k) => LIGHT_ID.test(k)).slice(0, MAX_LIGHTS).forEach((k) => { if (val(l.lights[k])) out.lights[k] = val(l.lights[k]); });
     }
     if (ANIMS.indexOf(l.anim) >= 0) out.anim = l.anim;
     if (Array.isArray(l.colors)) out.colors = l.colors.map(cleanColor).filter(Boolean).slice(0, MAX_COLORS);
@@ -60,18 +69,22 @@ function cleanSet(s) {
     out.base = cleanLook(s.base);
     out.modesOn = s.modesOn !== false;
     MODES.forEach((m) => { out.modes[m] = s.modes && s.modes[m] ? cleanLook(s.modes[m]) : null; });
+    if (Array.isArray(s.presets)) {
+        out.presets = s.presets.filter((p) => p && typeof p === 'object').slice(0, MAX_PRESETS)
+            .map((p, i) => ({ name: typeof p.name === 'string' && p.name.trim() ? p.name.trim().slice(0, 24) : 'Zestaw ' + (i + 1), look: cleanLook(p.look) }));
+    }
     return out;
 }
 
 /** The starting set: BMW blue everyday, red in Sport+ and Sport, blue-white Electric; the other modes as everyday. */
 function defaultSet() {
-    const look = (rgb) => ({ color: { rgb, bright: 80 }, zones: {}, anim: 'solid', colors: [], speed: 2 });
+    const look = (rgb) => ({ color: { rgb, bright: 80 }, zones: {}, lights: {}, anim: 'solid', colors: [], speed: 2 });
     const modes = {};
     MODES.forEach((m) => { modes[m] = null; });
     modes.sportplus = look([255, 0, 0]);
     modes.sport = look([255, 60, 0]);
     modes.electric = look([0, 170, 255]);
-    return { base: look([0, 70, 255]), modesOn: true, modes };
+    return { base: look([0, 70, 255]), modesOn: true, modes, presets: [] };
 }
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -82,22 +95,37 @@ function lookFor(set, mode) {
     return set.base;
 }
 
+/** What one light gets from a still look: { rgb, bright } | 'car' (its own, its zone part's, its zone's, the cabin
+ * part's, the look's colour). part: 'upper' | 'lower' (scenes.partOf). */
+function colourOf(look, light, zoneOf, part) {
+    if (!look) return 'car';
+    const id = lightId(light), z = zoneOf(light), p = part || (light && light.part === 'upper' ? 'upper' : 'lower');
+    const zs = look.zones || {}, ls = look.lights || {};
+    return (id && ls[id]) || zs[z + ':' + p] || zs[z] || zs['all:' + p] || look.color || 'car';
+}
+
 /**
- * The scene lights.js shows for a look (scenes.js with a pick(light) per zone), and the zones given to the car.
- * scene null: nothing of ours (every light the car's own colour).
+ * The scene lights.js shows for a look (scenes.js with a pick(light) per light), and which lights are the car's.
+ * scene null: nothing of ours (every light the car's own colour). car(light) -> true: that light is given to the car.
  */
-function sceneOf(look, zoneOf) {
+function sceneOf(look, zoneOf, partOf) {
     const l = cleanLook(look), carZones = [];
     // cycle: the whole cabin flows through the driver's colours (the zones' own colours wait for a still look);
     // fewer than two colours is no cycle, the look's colour stays
     if (l.anim === 'cycle' && l.colors.length >= 2) {
-        return { scene: { kind: 'cycle', colors: l.colors, upper: l.colors[0], lower: l.colors[0], speed: l.speed }, carZones: [] };
+        return { scene: { kind: 'cycle', colors: l.colors, upper: l.colors[0], lower: l.colors[0], speed: l.speed }, carZones: [], car: null };
     }
-    ZONES.forEach((z) => { if (l.zones[z] === 'car' || (!l.color && !l.zones[z])) carZones.push(z); });
-    if (carZones.length === ZONES.length) return { scene: null, carZones };
+    const at = (light) => colourOf(l, light, zoneOf, partOf ? partOf(light) : null);
+    const own = (v) => v && v !== 'car';
+    const anyOwn = own(l.color) || Object.keys(l.zones).some((k) => own(l.zones[k])) || Object.keys(l.lights).some((k) => own(l.lights[k]));
+    // the zones every light of which is the car's (for the log), whatever the parts
+    const slot = (z, p) => l.zones[z + ':' + p] || l.zones[z] || l.zones['all:' + p] || l.color || 'car';
+    ZONES.forEach((z) => { if (slot(z, 'upper') === 'car' && slot(z, 'lower') === 'car') carZones.push(z); });
+    if (!anyOwn) return { scene: null, carZones: ZONES.slice(), car: () => true };
     const fill = l.color || { rgb: [0, 0, 0], bright: 0 };
-    const pick = (light) => { const v = l.zones[zoneOf(light)]; return v && v !== 'car' ? v : null; };
-    return { scene: { kind: l.anim === 'breathing' ? 'breathing' : 'solid', upper: fill, lower: fill, speed: l.speed, pick }, carZones };
+    const pick = (light) => { const v = at(light); return v && v !== 'car' ? v : null; };
+    return { scene: { kind: l.anim === 'breathing' ? 'breathing' : 'solid', upper: fill, lower: fill, speed: l.speed, pick },
+        carZones, car: (light) => at(light) === 'car' };
 }
 
 function createLooks(o) {
@@ -170,4 +198,5 @@ function blendTo(next, at) {
     return { kind: 'blend', upper: next.upper, lower: next.upper, pick: next.pick, from, then: next, speed: 2 };
 }
 
-module.exports = { createLooks, lookFor, sceneOf, blendTo, defaultSet, cleanLook, cleanSet, ANIMS, ANIM_NAMES, SPEED_NAMES, MAX_COLORS };
+module.exports = { createLooks, lookFor, sceneOf, colourOf, lightId, blendTo, defaultSet, cleanLook, cleanSet, ANIMS, ANIM_NAMES, SPEED_NAMES,
+    MAX_COLORS, MAX_PRESETS, PARTS, PART_NAMES, SLOTS };

@@ -1,11 +1,13 @@
 'use strict';
 /**
- * pages.js - the centre screen (1600 x 520): on the left the cabin seen from above with every ambient light where it
- * sits, in the colour it gets, the zone being edited lit up and named; on the right the page of the tab.
+ * pages.js - the centre screen (1600 x 520): on the left the cabin's zones with the colour each shows, and beside them
+ * the lights of the zone chosen (all of them, the lines, the lit trim; tap one to colour only that one); on the right
+ * the page of the tab, its steps numbered.
  *
- *   Wygląd       which look is edited (Na co dzień or a driving mode), which zone (the whole car or one zone), the
- *                colour (12 swatches, BMW's own colour), hue and brightness steps, the animation (Stały, Oddech,
- *                Przenikanie: the cabin flows through the driver's own 2-5 colours in turn) and its speed
+ *   Wygląd       1 the look edited (Na co dzień or a driving mode), 2 where (the whole cabin, a zone, one light; all
+ *                of it, its lines or its lit trim), 3 the colour (12 swatches, BMW's own, a colour bar of 24 hues,
+ *                brightness), 4 the effect (Stały, Oddech, Przenikanie through the driver's own 2-5 colours) and its speed
+ *   Zestawy      saved looks (every zone's and light's colour kept): save the look edited, put one on, delete
  *   Tryby jazdy  colours by driving mode on / off, a card per mode with its colour, the mode the car is in marked
  *   Profil       the BMW profile signed in, separate colours per profile on / off, the profiles known, reset
  *
@@ -17,10 +19,9 @@ const G = require('./kit/gauges');
 const Z = require('./zones');
 const D = require('./drive');
 const S = require('./scenes');
-const { drawCar, drawGlow, carGeom } = require('./cartop');
-const { ANIMS, ANIM_NAMES, SPEED_NAMES, MAX_COLORS, sceneOf } = require('./looks');
+const { ANIMS, ANIM_NAMES, SPEED_NAMES, MAX_COLORS, MAX_PRESETS, PART_NAMES, sceneOf, colourOf, lightId } = require('./looks');
 
-const TABS = ['Wygląd', 'Tryby jazdy', 'Profil'];
+const TABS = ['Wygląd', 'Zestawy', 'Tryby jazdy', 'Profil'];
 const W = 1600, H = 520, TOP = 56, M = 24;
 const C = { bg: '#05070a', card: '#10141b', raised: '#1a202a', line: '#262d39', text: '#eef2f7', sub: '#8d97a6', dim: '#566070',
     sel: '#4d9fff', warn: '#e0a14b', bad: '#e5585a', ok: '#5fcf8a' };
@@ -41,14 +42,8 @@ const same = (a, b) => !!a && !!b && a.rgb.every((x, i) => Math.abs(x - b.rgb[i]
 /** The colour one light gets from a look: { rgb, bright } | 'car' (the car's own colour). t: ms, for a moving look. */
 function colorAt(look, light, zoneOf, t) {
     if (!look) return 'car';
-    if (look.anim === 'cycle' && look.colors && look.colors.length >= 2) {
-        const sc = sceneOf(look, zoneOf).scene;
-        return S.lightAt(sc, light, t || 0);
-    }
-    const z = look.zones && look.zones[zoneOf(light)];
-    if (z === 'car') return 'car';
-    if (z) return z;
-    return look.color || 'car';
+    if (look.anim === 'cycle' && look.colors && look.colors.length >= 2) return S.lightAt(sceneOf(look, zoneOf).scene, light, t || 0);
+    return colourOf(look, light, zoneOf, S.partOf(light));
 }
 
 /* ---------- small parts ---------- */
@@ -81,10 +76,16 @@ function toggle(cv, x, y, label, on, run, key) {
     if (run && cv.target) cv.target(x, y, lw + w, h, run, key, h / 2);
     return lw + w + 70;
 }
+/** A step's heading: its number in a blue disc, then what it is. */
+function step(cv, n, label, x, y, color) {
+    cv.circle(x + 10, y - 13, 10, C.sel);
+    text(cv, n, x + 10, y - 8, 13, '#ffffff', 'center', 'bold');
+    text(cv, label, x + 28, y - 8, 15, color || C.sub, 'left', 'bold');
+}
 function stepper(cv, x, y, label, value, minus, plus, key, signs) {
     const g = signs || ['<', '>'];
     const h = 48, b = 56;
-    text(cv, label, x, y - 8, 15, C.sub, 'left', 'bold');
+    if (label) text(cv, label, x, y - 8, 15, C.sub, 'left', 'bold');
     cv.roundRect(x, y, b, h, 14, C.raised); text(cv, g[0], x + b / 2, y + 33, 28, C.text, 'center', 'bold');
     if (cv.target) cv.target(x, y, b, h, minus, key + '-', 14);
     cv.roundRect(x + b + 6, y, 132, h, 14, C.card); text(cv, value, x + b + 6 + 66, y + 31, 19, C.text, 'center', 'bold');
@@ -93,53 +94,90 @@ function stepper(cv, x, y, label, value, minus, plus, key, signs) {
     return 2 * b + 150;
 }
 
-/* ---------- the cabin from above, its lights, the zones ---------- */
-const CAR = { x: 64, y: TOP + 14, w: 252, h: 444 };
-const LEGEND = { x: 352, y: TOP + 40, w: 188 };
-function cabin(cv, m) {
-    const zone = m.cabinZone, look = m.cabinLook || m.look;
-    const lights = m.lights || [];
-    // the cabin's wash: the look's colour (the first of a cycle), none for the car's own
-    const wash = look && (look.anim === 'cycle' && look.colors && look.colors.length >= 2 ? colorAt(look, { name: '', y: 0 }, Z.zoneOf, m.t) : look.color);
-    // the car never changes: recorded once as a layer (the GPU renderer keeps it as a texture), a software canvas
-    // (the PC preview) draws it
-    const PAD = 8, local = { x: PAD, y: PAD, w: CAR.w, h: CAR.h };
-    if (cv.recording) cv.blit(G.layer('szs_ambient_cabin', CAR.w + 2 * PAD, CAR.h + 2 * PAD, (r) => drawCar(r, local)), CAR.x - PAD, CAR.y - PAD);
-    else drawCar(cv, CAR);
-    const car = carGeom(CAR);
-    drawGlow(cv, car, wash && wash !== 'car' ? wash : null);
-    // the lights: lines for the strips, dots for the single ones; the edited zone glows, the rest are dimmer
-    const order = lights.slice().sort((a, b) => (Z.zoneOf(a) === zone) - (Z.zoneOf(b) === zone));
-    order.forEach((l) => {
-        const lit = !zone || zone === 'all' || Z.zoneOf(l) === zone;
-        const c = colorAt(look, l, Z.zoneOf, m.t);
-        const col = c === 'car' ? '#59626f' : shown(c);
-        const a = car.at(l.x, l.y), b = l.x2 != null ? car.at(l.x2, l.y2) : null;
-        if (lit && c !== 'car') {
-            if (b) { cv.line(a[0], a[1], b[0], b[1], 16, alpha(col, 0.16)); cv.line(a[0], a[1], b[0], b[1], 9, alpha(col, 0.3)); }
-            else { cv.circle(a[0], a[1], 13, alpha(col, 0.16)); cv.circle(a[0], a[1], 8, alpha(col, 0.3)); }
-        }
-        const k = lit ? 1 : 0.28;
-        if (b) cv.line(a[0], a[1], b[0], b[1], 4, alpha(col, k)); else cv.circle(a[0], a[1], 4.5, alpha(col, k));
-        if (lit && c !== 'car') { if (b) cv.line(a[0], a[1], b[0], b[1], 1.5, alpha('#ffffff', 0.55)); else cv.circle(a[0], a[1], 1.8, alpha('#ffffff', 0.6)); }
-        if (c === 'car' && lit) { if (b) cv.line(a[0], a[1], b[0], b[1], 1.5, C.text); else cv.circle(a[0], a[1], 2, C.text); }
-    });
-    // the zones beside the car: what each one is, its colour, how many lights; the chosen one lit (tap: choose it)
-    const pick = m.cabinPick ? m.act.zone : null;
-    text(cv, 'STREFY', LEGEND.x, LEGEND.y - 14, 13, C.sub, 'left', 'bold');
+/* ---------- on the left: the zones, and the lights of the one chosen ---------- */
+const ZL = { x: 24, y: TOP + 22, w: 246 };              // the zones
+const LL = { x: 288, y: TOP + 14, w: 248, h: 440 };     // the lights of a zone
+const isLight = (zone) => typeof zone === 'string' && zone.indexOf('light:') === 0;
+const plural = (n) => n + (n === 1 ? ' listwa' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? ' listwy' : ' listew');
+/** Whether a light is in what is being edited (zone: 'all' | zone | 'light:<id>', part: 'all' | 'upper' | 'lower'). */
+function inEdit(l, zone, part) {
+    if (isLight(zone)) return lightId(l) === zone.slice(6);
+    if (zone && zone !== 'all' && Z.zoneOf(l) !== zone) return false;
+    return !part || part === 'all' || S.partOf(l) === part;
+}
+/** A colour as a small glowing swatch ('car': a ring, the car's own colour). */
+function swatch(cv, x, y, r, c) {
+    if (!c || c === 'car') { cv.circle(x, y, r, C.dim); cv.circle(x, y, r * 0.5, C.card); return; }
+    cv.circle(x, y, r + 5, alpha(shown(c), 0.22));
+    cv.circle(x, y, r, shown(c));
+}
+function side(cv, m) {
+    const look = m.cabinLook || m.look, lights = m.lights || [], editing = m.tab === 0 && m.cabinPick;
+    const zone = editing ? m.cabinZone || 'all' : 'all', part = editing ? m.cabinPart || 'all' : 'all';
+    const one = isLight(zone), target = one ? lights.filter((l) => lightId(l) === zone.slice(6))[0] : null;
+    const listZone = one ? (target ? Z.zoneOf(target) : 'all') : zone;
+    const cycling = look && look.anim === 'cycle' && look.colors && look.colors.length >= 2;
+    // the zones: each with the colour it shows, how many lights; tap: edit it
+    text(cv, 'STREFY', ZL.x + 4, ZL.y - 6, 13, C.sub, 'left', 'bold');
     ['all'].concat(Z.ZONES).forEach((z, i) => {
-        const y = LEGEND.y + i * 50, on = (zone || 'all') === z;
-        const n = z === 'all' ? lights.length : Z.lightsIn(lights, z).length;
-        const cycling = look && look.anim === 'cycle' && look.colors && look.colors.length >= 2;
-        const zc = cycling ? wash : z === 'all' ? (look && look.color ? look.color : 'car') : (look && look.zones[z]) || (look && look.color) || 'car';
-        cv.roundRect(LEGEND.x, y, LEGEND.w, 42, 12, on ? alpha(C.sel, 0.2) : C.card);
-        if (on) cv.strokeRoundRect(LEGEND.x, y, LEGEND.w, 42, 12, 1.5, C.sel);
-        if (zc === 'car') { cv.circle(LEGEND.x + 20, y + 21, 8, C.dim); cv.circle(LEGEND.x + 20, y + 21, 4, C.card); } else cv.circle(LEGEND.x + 20, y + 21, 8, shown(zc));
-        text(cv, z === 'all' ? 'Całe auto' : Z.ZONE_NAMES[z], LEGEND.x + 38, y + 20, 15, on ? C.text : n ? C.text : C.dim, 'left', 'bold');
-        text(cv, n + (n === 1 ? ' listwa' : n >= 2 && n <= 4 ? ' listwy' : ' listew') + (z !== 'all' && look && look.zones[z] ? ' · własny kolor' : ''), LEGEND.x + 38, y + 36, 12, C.sub);
-        if (pick && cv.target) cv.target(LEGEND.x, y, LEGEND.w, 42, () => pick(z), 'legend:' + z, 12);
+        const y = ZL.y + 4 + i * 58, on = listZone === z, ls = z === 'all' ? lights : Z.lightsIn(lights, z);
+        cv.roundRect(ZL.x, y, ZL.w, 52, 14, on ? alpha(C.sel, one ? 0.1 : 0.22) : C.card);
+        if (on) cv.strokeRoundRect(ZL.x, y, ZL.w, 52, 14, 2, one ? alpha(C.sel, 0.5) : C.sel);
+        const c = cycling ? colorAt(look, { name: '', y: 0 }, Z.zoneOf, m.t) : z === 'all' ? (look && look.color) || 'car' : ls.length ? colorAt(look, ls[0], Z.zoneOf, m.t) : (look && (look.zones[z] || look.color)) || 'car';
+        swatch(cv, ZL.x + 28, y + 26, 11, c);
+        const own = look && z !== 'all' && Object.keys(look.zones).some((k) => k === z || k.indexOf(z + ':') === 0);
+        text(cv, z === 'all' ? 'Całe auto' : Z.ZONE_NAMES[z], ZL.x + 52, y + 24, 17, ls.length || z === 'all' ? C.text : C.dim, 'left', 'bold');
+        text(cv, plural(ls.length) + (own ? ' · własny kolor' : ''), ZL.x + 52, y + 42, 12, C.sub);
+        if (editing && cv.target) cv.target(ZL.x, y, ZL.w, 52, () => m.act.zone(z), 'zl:' + z, 14);
     });
-    if (m.lightsFrom === 'sample') text(cv, 'przykład: auto jeszcze nie podało listew', LEGEND.x, LEGEND.y + 7 * 50 + 8, 12, C.warn);
+    if (m.lightsFrom === 'sample') text(cv, 'przykład - auto jeszcze nie podało listew', ZL.x + 4, H - 8, 12, C.warn);
+    // beside them: the lights of the zone, or (other tabs) what shows now
+    cv.roundRect(LL.x, LL.y, LL.w, LL.h, 20, C.card);
+    const x = LL.x, w = LL.w;
+    if (!editing) {
+        text(cv, 'TERAZ ŚWIECI', x + 20, LL.y + 34, 13, C.sub, 'left', 'bold');
+        text(cv, m.mode ? D.NAMES[m.mode] : 'Na co dzień', x + 20, LL.y + 70, 24, C.text, 'left', 'bold');
+        const c = look && (cycling ? colorAt(look, { name: '', y: 0 }, Z.zoneOf, m.t) : look.color);
+        swatch(cv, x + w / 2, LL.y + 170, 40, c || 'car');
+        text(cv, look ? ANIM_NAMES[look.anim] : '', x + w / 2, LL.y + 250, 18, C.sub, 'center', 'bold');
+        if (m.tab === 0) text(cv, 'Najpierw daj trybowi własny wygląd', x + w / 2, LL.y + 300, 14, C.warn, 'center');
+        return;
+    }
+    text(cv, 'LISTWY', x + 18, LL.y + 28, 13, C.sub, 'left', 'bold');
+    text(cv, listZone === 'all' ? 'Całe auto' : Z.ZONE_NAMES[listZone], x + w - 18, LL.y + 28, 13, C.text, 'right', 'bold');
+    // all of them, only the lines, only the lit trim
+    const pw = (w - 24 - 8) / 3;
+    [['all', 'Wszystkie'], ['upper', 'Linie'], ['lower', 'Podśw.']].forEach((p, i) => {
+        const px = x + 12 + i * (pw + 4), on = !one && part === p[0];
+        cv.roundRect(px, LL.y + 40, pw, 32, 16, on ? alpha(C.sel, 0.25) : C.raised);
+        if (on) cv.strokeRoundRect(px, LL.y + 40, pw, 32, 16, 1.5, C.sel);
+        text(cv, p[1], px + pw / 2, LL.y + 61, 13, one ? C.dim : C.text, 'center', 'bold');
+        if (cv.target) cv.target(px, LL.y + 40, pw, 32, () => m.act.part(p[0]), 'part:' + p[0], 16);
+    });
+    // the lights, a page at a time: each its colour and name; tap: that light alone (again: back to the zone)
+    const ls = listZone === 'all' ? lights : Z.lightsIn(lights, listZone);
+    const rows = 9, pages = Math.max(1, Math.ceil(ls.length / rows)), page = Math.min(pages - 1, Math.max(0, m.page || 0));
+    const top = LL.y + 84;
+    if (!ls.length) text(cv, 'auto nie zgłosiło tu listew', x + w / 2, top + 40, 14, C.dim, 'center');
+    ls.slice(page * rows, page * rows + rows).forEach((l, i) => {
+        const y = top + i * 34, lit = inEdit(l, zone, part), sel = one && lit, id = lightId(l);
+        if (sel) { cv.roundRect(x + 10, y, w - 20, 30, 10, alpha(C.sel, 0.25)); cv.strokeRoundRect(x + 10, y, w - 20, 30, 10, 1.5, C.sel); }
+        const c = colorAt(look, l, Z.zoneOf, m.t);
+        if (c === 'car') { cv.circle(x + 26, y + 15, 6, C.dim); cv.circle(x + 26, y + 15, 3, C.card); } else cv.circle(x + 26, y + 15, 6, alpha(shown(c), lit ? 1 : 0.45));
+        const nm = Z.lightName(l), cut = listZone !== 'all' && nm.indexOf(', ') > 0 ? nm.slice(nm.indexOf(', ') + 2) : nm;
+        text(cv, cut.charAt(0).toUpperCase() + cut.slice(1), x + 40, y + 20, 13, lit ? C.text : C.sub, 'left', sel ? 'bold' : 'label');
+        const own = m.look && id && m.look.lights && m.look.lights[id];
+        if (own) text(cv, 'własny', x + w - 18, y + 20, 11, C.ok, 'right', 'bold');
+        if (id && cv.target) cv.target(x + 10, y, w - 20, 30, () => m.act.light(id), 'light:' + id, 10);
+    });
+    const by = LL.y + LL.h - 50;
+    if (pages > 1) {
+        chip(cv, x + 16, by, 56, 36, '<', false, () => m.act.page(-1), 'page-');
+        text(cv, (page + 1) + ' / ' + pages, x + w / 2, by + 24, 15, C.sub, 'center', 'bold');
+        chip(cv, x + w - 72, by, 56, 36, '>', false, () => m.act.page(1), 'page+');
+    } else if (m.own && !(zone === 'all' && part === 'all') && !cycling) {
+        chip(cv, x + 16, by, w - 32, 36, 'Jak reszta kabiny', false, m.act.zoneReset, 'zoneReset', { muted: true });
+    }
 }
 
 /* ---------- Wygląd ---------- */
@@ -148,34 +186,36 @@ function looksPage(cv, m) {
     // 1. which look
     const keys = ['base'].concat(m.modes);
     const cw = Math.floor((span - (keys.length - 1) * 8) / keys.length);
-    text(cv, 'Edytujesz', x0, TOP + 26, 15, C.sub, 'left', 'bold');
+    step(cv, 1, 'Wygląd dla', x0, TOP + 26);
     keys.forEach((k, i) => {
         const lk = k === 'base' ? m.set.base : m.set.modes[k];
         const dot = lk ? (lk.color ? shown(lk.color) : 'car') : C.dim;
         chip(cv, x0 + i * (cw + 8), TOP + 36, cw, 44, k === 'base' ? 'Na co dzień' : D.NAMES[k].replace('Individual', 'Ind.'), m.edit === k,
             () => a.edit(k), 'edit:' + k, { dot, muted: k !== 'base' && !lk, badge: k === m.mode ? 'TERAZ' : null });
     });
+    if (m.edit !== 'base') chip(cv, right - 250, TOP + 4, 250, 24, 'Usuń własny wygląd trybu', false, a.dropLook, 'drop', { muted: true });
     // a mode with no look of its own: one button gives it one
     if (m.edit !== 'base' && !m.set.modes[m.edit]) {
-        text(cv, D.NAMES[m.edit] + ' ma teraz kolory "Na co dzień".', x0, TOP + 140, 22, C.text, 'left', 'bold');
-        text(cv, 'Daj mu własny wygląd, a potem wybierz kolor, strefy i animację.', x0, TOP + 172, 18, C.sub);
-        G.button(cv, Object.assign({}, m.theme, { sel: C.sel }), x0, TOP + 200, 0, 52, 'Własny wygląd dla ' + D.NAMES[m.edit], a.ownLook, { primary: true, key: 'own' });
-        if (!m.set.modesOn) text(cv, 'Kolory wg trybu jazdy są wyłączone (zakładka Tryby jazdy).', x0, TOP + 300, 17, C.warn);
+        text(cv, D.NAMES[m.edit] + ' świeci teraz jak "Na co dzień".', x0, TOP + 150, 24, C.text, 'left', 'bold');
+        text(cv, 'Daj mu własny wygląd, a potem wybierz strefy, kolor i efekt.', x0, TOP + 184, 18, C.sub);
+        G.button(cv, Object.assign({}, m.theme, { sel: C.sel }), x0, TOP + 214, 0, 56, 'Własny wygląd dla ' + D.NAMES[m.edit], a.ownLook, { primary: true, key: 'own' });
+        if (!m.set.modesOn) text(cv, 'Kolory wg trybu jazdy są wyłączone (zakładka Tryby jazdy).', x0, TOP + 320, 17, C.warn);
         return;
     }
-    // 2. which zone
-    const zones = ['all'].concat(Z.ZONES), zw = Math.floor((span - (zones.length - 1) * 8) / zones.length);
-    text(cv, 'Strefa', x0, TOP + 106, 15, C.sub, 'left', 'bold');
-    zones.forEach((z, i) => {
-        const zc = z === 'all' ? null : m.look.zones[z];
-        chip(cv, x0 + i * (zw + 8), TOP + 114, zw, 40, z === 'all' ? 'Całe auto' : Z.SHORT[z], m.zone === z, () => a.zone(z), 'zone:' + z,
-            { dot: zc ? (zc === 'car' ? 'car' : shown(zc)) : null });
-    });
+    // 2. where: chosen on the left (a zone, its lines or lit trim, one light); said here in words
+    step(cv, 2, 'Gdzie (wybierasz po lewej)', x0, TOP + 106);
+    const one = isLight(m.zone), lt = one ? (m.lights || []).filter((l) => lightId(l) === m.zone.slice(6))[0] : null;
+    const where = one ? (lt ? Z.lightName(lt) : 'jedna listwa') : (m.zone === 'all' ? 'Całe auto' : Z.ZONE_NAMES[m.zone]) +
+        (m.part === 'upper' ? ' - tylko linie' : m.part === 'lower' ? ' - tylko podświetlenie' : ' - wszystkie listwy');
+    cv.roundRect(x0, TOP + 114, span, 44, 14, C.raised);
+    swatch(cv, x0 + 24, TOP + 136, 9, m.picking || 'car');
+    text(cv, where, x0 + 46, TOP + 143, 19, C.text, 'left', 'bold');
+    text(cv, m.own || (m.zone === 'all' && m.part === 'all') ? 'własny kolor' : 'jak reszta kabiny', right - 16, TOP + 142, 14, m.own ? C.ok : C.sub, 'right', 'bold');
     // 3. the colour: swatches and BMW's own (Przenikanie: a tap adds the colour to the cycle, a tap on one in it takes it out)
     const cycling = m.look.anim === 'cycle';
-    const cur = m.picking;           // { rgb, bright } | 'car' | null: the colour of what is being edited
-    const sz = 62, gap = Math.floor((span - 13 * sz) / 12), sy = TOP + 176;
-    text(cv, cycling ? 'Kolory przenikania: dotknij, by dodać lub usunąć (2–' + MAX_COLORS + ', po kolei)' : 'Kolor', x0, sy - 8, 15, cycling ? C.warn : C.sub, 'left', 'bold');
+    const cur = m.picking;
+    const sz = 62, gap = Math.floor((span - 13 * sz) / 12), sy = TOP + 182;
+    step(cv, 3, cycling ? 'Kolory przenikania: dotknij, by dodać lub usunąć (2-' + MAX_COLORS + ', po kolei)' : 'Kolor', x0, sy - 4, cycling ? C.warn : null);
     SWATCHES.forEach((sw, i) => {
         const x = x0 + i * (sz + gap);
         const at = cycling ? m.look.colors.findIndex((c) => same(c, { rgb: sw[1] })) : -1;
@@ -191,16 +231,14 @@ function looksPage(cv, m) {
     text(cv, 'BMW', bx + sz / 2, sy + 30, 15, cycling ? C.dim : C.text, 'center', 'bold');
     text(cv, 'auto', bx + sz / 2, sy + 48, 12, C.sub, 'center');
     if (cv.target && !cycling) cv.target(bx, sy, sz, sz, a.carColor, 'sw:car', 14);
-    // 4. Przenikanie: the cycle as a strip of its colours; else hue and brightness and the colour itself
-    const ry = TOP + 280;
+    // the colour bar (24 hues, a tap takes one) and the brightness; Przenikanie: the cycle as a strip of its colours
+    const ry = TOP + 268;
     if (cycling) {
         const cs = m.look.colors, sw = right - x0 - 150;
-        text(cv, 'Kolejność', x0, ry - 8, 15, C.sub, 'left', 'bold');
         if (cs.length < 2) {
             cv.roundRect(x0, ry, sw, 48, 14, C.raised);
             text(cv, cs.length ? 'Dodaj jeszcze co najmniej jeden kolor' : 'Wybierz co najmniej dwa kolory', x0 + sw / 2, ry + 31, 18, C.sub, 'center', 'bold');
         } else {
-            // the colours flowing into each other, left to right and back to the first
             const n = 48;
             for (let i = 0; i < n; i++) {
                 const v = S.lightAt({ kind: 'cycle', colors: cs, upper: cs[0], speed: 2 }, { y: 0 }, i / n * cs.length * 5000);
@@ -211,25 +249,62 @@ function looksPage(cv, m) {
         chip(cv, right - 136, ry + 2, 136, 44, 'Wyczyść', false, a.clearColors, 'clear', { muted: true });
     } else {
         const c = cur && cur !== 'car' ? cur : null;
-        let x = x0;
-        x += stepper(cv, x, ry, 'Odcień', c ? Math.round(m.hue) + '°' : '–', a.hueDown, a.hueUp, 'hue') + 24;
-        x += stepper(cv, x, ry, 'Jasność', c ? c.bright + ' %' : '–', a.dimmer, a.brighter, 'bright', ['-', '+']) + 24;
-        cv.roundRect(x, ry, right - x, 48, 14, c ? shown(c) : C.raised);
-        text(cv, c ? hexOf(c.rgb).toUpperCase() : 'kolor auta', x + (right - x) / 2, ry + 31, 18, c && (c.rgb[0] + c.rgb[1] * 1.4 + c.rgb[2] * 0.5) > 380 ? '#000000' : '#ffffff', 'center', 'bold');
+        const bw = span - 262 - 28, n = 24, segW = bw / n;
+        const hue = c ? Math.round(m.hue / 15) % 24 : -1, grey = c && Math.max.apply(null, c.rgb) - Math.min.apply(null, c.rgb) < 30;
+        for (let i = 0; i < n; i++) {
+            const sx = x0 + i * segW;
+            cv.fillRect(sx, ry + 6, Math.ceil(segW) + 1, 36, hexOf(S.hsv(i * 15, 1, 1)));
+            if (cv.target) cv.target(sx, ry, segW, 48, () => a.hue(i * 15), 'hue:' + i, 4);
+        }
+        if (hue >= 0 && !grey) {
+            const hx = x0 + (hue + 0.5) * segW;
+            cv.roundRect(hx - 9, ry - 2, 18, 52, 6, '#ffffff');
+            cv.roundRect(hx - 6, ry + 1, 12, 46, 4, hexOf(S.hsv(hue * 15, 1, 1)));
+        }
+        stepper(cv, right - 262, ry, null, c ? c.bright + ' %' : '-', a.dimmer, a.brighter, 'bright', ['-', '+']);
+        text(cv, 'Jasność', right - 262, ry - 8, 15, C.sub, 'left', 'bold');
     }
-    // 5. the animation (for the whole look) and its speed
-    const ay = TOP + 368;
-    text(cv, 'Animacja', x0, ay - 8, 15, C.sub, 'left', 'bold');
+    // 4. the effect (for the whole look) and its speed
+    const ay = TOP + 366;
+    step(cv, 4, 'Efekt', x0, ay - 4);
     const aw = 150;
     ANIMS.forEach((k, i) => chip(cv, x0 + i * (aw + 8), ay, aw, 44, ANIM_NAMES[k], m.look.anim === k, () => a.anim(k), 'anim:' + k));
-    let ax = x0 + ANIMS.length * (aw + 8) + 16;
+    let ax = x0 + ANIMS.length * (aw + 8) + 24;
     if (m.look.anim !== 'solid') {
         text(cv, 'Tempo', ax, ay - 8, 15, C.sub, 'left', 'bold');
         [1, 2, 3].forEach((sp) => { chip(cv, ax, ay, 112, 44, SPEED_NAMES[sp], m.look.speed === sp, () => a.speed(sp), 'speed:' + sp); ax += 120; });
-    } else if (m.zone !== 'all' && m.look.zones[m.zone]) {
-        chip(cv, ax, ay, 200, 44, 'Jak całe auto', false, a.zoneReset, 'zoneReset');
     }
-    if (m.edit !== 'base') chip(cv, right - 260, TOP + 6, 260, 26, 'Usuń własny wygląd trybu', false, a.dropLook, 'drop', { muted: true });
+}
+
+/* ---------- Zestawy ---------- */
+function presetsPage(cv, m) {
+    const a = m.act, x0 = 580, right = W - M, span = right - x0;
+    const list = m.set.presets || [];
+    const forName = m.edit === 'base' ? 'Na co dzień' : D.NAMES[m.edit];
+    text(cv, 'Zestaw zapamiętuje cały wygląd: kolory stref, linii i podświetlenia, pojedyncze listwy i efekt.', x0, TOP + 34, 16, C.sub);
+    const full = list.length >= MAX_PRESETS;
+    G.button(cv, Object.assign({}, m.theme, { sel: C.sel }), x0, TOP + 54, 0, 50, full ? 'Wszystkie ' + MAX_PRESETS + ' miejsca zajęte' : 'Zapisz wygląd "' + forName + '" jako zestaw',
+        full ? null : a.presetSave, { primary: !full, key: 'presetSave' });
+    if (!list.length) {
+        text(cv, 'Nie ma jeszcze zestawów.', x0, TOP + 170, 22, C.text, 'left', 'bold');
+        text(cv, 'Ustaw kolory na karcie Wygląd i zapisz je tutaj, by potem wrócić do nich jednym dotknięciem.', x0, TOP + 200, 17, C.sub);
+        return;
+    }
+    const cols = 4, gw = 14, cw = (span - (cols - 1) * gw) / cols, ch = 160;
+    list.forEach((p, i) => {
+        const x = x0 + (i % cols) * (cw + gw), y = TOP + 124 + Math.floor(i / cols) * (ch + gw);
+        cv.roundRect(x, y, cw, ch, 18, C.card);
+        text(cv, p.name, x + 16, y + 32, 20, C.text, 'left', 'bold');
+        // its colours: the look's, then the zones' and lights' own (up to 7), or the cycle's
+        const lk = p.look, cs = lk.anim === 'cycle' && lk.colors.length >= 2 ? lk.colors
+            : [lk.color || 'car'].concat(Object.keys(lk.zones).map((k) => lk.zones[k]), Object.keys(lk.lights || {}).map((k) => lk.lights[k])).slice(0, 7);
+        cs.forEach((c, j) => { if (c === 'car') { cv.circle(x + 28 + j * 30, y + 62, 11, C.dim); cv.circle(x + 28 + j * 30, y + 62, 5, C.card); } else cv.circle(x + 28 + j * 30, y + 62, 11, shown(c)); });
+        const own = Object.keys(lk.zones).length + Object.keys(lk.lights || {}).length;
+        text(cv, ANIM_NAMES[lk.anim] + (own ? ', ' + own + (own === 1 ? ' własny kolor' : own <= 4 ? ' własne kolory' : ' własnych kolorów') : ''), x + 16, y + 98, 14, C.sub);
+        chip(cv, x + 12, y + ch - 46, cw - 92, 36, 'Użyj', false, () => a.presetUse(i), 'presetUse:' + i);
+        G.button(cv, Object.assign({}, m.theme, { sel: C.sel, crit: C.bad }), x + cw - 74, y + ch - 46, 62, 36, 'Usuń', () => a.presetDrop(i), { confirm: true, key: 'presetDrop:' + i });
+    });
+    text(cv, '"Użyj" wkłada zestaw do wyglądu "' + forName + '" (wybór na karcie Wygląd).', x0, H - 16, 15, C.dim);
 }
 
 /* ---------- Tryby jazdy ---------- */
@@ -296,10 +371,11 @@ function draw(tab, cv, theme, m) {
     const t = Object.assign({}, theme, { bg: C.bg, sel: C.sel, selText: C.text, dim: C.sub });
     cv.fillRect(0, 0, W, H, C.bg);
     m.theme = t;
-    cabin(cv, m);
+    side(cv, m);
     cv.fillRect(556, TOP + 16, 1, H - TOP - 32, C.line);
-    if (tab === 1) modesPage(cv, m);
-    else if (tab === 2) profilePage(cv, m);
+    if (tab === 1) presetsPage(cv, m);
+    else if (tab === 2) modesPage(cv, m);
+    else if (tab === 3) profilePage(cv, m);
     else looksPage(cv, m);
     banner(cv, m);
     G.frame(cv, t, TABS, tab, [m.badge]);

@@ -9,7 +9,6 @@ const { Canvas } = require(path.join(R, 'kit', 'runtime', 'canvas'));
 const P = require(path.join(R, 'apps', 'szs_ambient', 'pages'));
 const L = require(path.join(R, 'apps', 'szs_ambient', 'looks'));
 const D = require(path.join(R, 'apps', 'szs_ambient', 'drive'));
-const { carGeom } = require(path.join(R, 'apps', 'szs_ambient', 'cartop'));
 const { sample, PLACES } = require(path.join(R, 'apps', 'szs_ambient', 'lin'));
 
 function model(look, extra) {
@@ -20,13 +19,13 @@ function model(look, extra) {
     return Object.assign({ act: new Proxy({}, { get: () => () => {} }), set, mode: 'sportplus', modes: D.KIND_MODES.phev, lights: sample(),
         lightsFrom: 'sample', profile: { id: 'a', name: 'Szymon', guest: false }, perProfile: true, key: 'a', names: [{ key: 'a', name: 'Szymon', color: null }],
         t: 1234, edit: 'base', zone: 'all', look: lk, picking: lk.color, hue: 200, cabinLook: lk, cabinZone: 'all', cabinPick: true,
-        notice: { text: 'test' }, badge: { text: 'SPORT+', color: '#4d9fff' } }, extra || {});
+        notice: { text: 'test' }, part: 'all', tab: 0, own: false, cabinPart: 'all', badge: { text: 'SPORT+', color: '#4d9fff' } }, extra || {});
 }
 
 module.exports = [
     ['every tab draws on the GPU recorder and plays back', () => {
         const set = L.defaultSet();
-        [0, 1, 2].forEach((tab) => {
+        [0, 1, 2, 3].forEach((tab) => {
             const r = new Recorder(1600, 520);
             P.draw(tab, r, { accent: '#4d9fff', text: '#ffffff' }, model(null));
             assert.ok(r.n > 100, 'tab ' + tab + ' recorded ' + r.n + ' words');
@@ -41,22 +40,20 @@ module.exports = [
         P.draw(0, new Canvas(1600, 520), { accent: '#4d9fff' }, m);
         assert.ok(set);
     }],
-    ['the car is one cached layer, not redrawn every frame', () => {
+    ['a frame stays small; the zones and the lights of the chosen zone are buttons', () => {
         const r = new Recorder(1600, 520);
-        P.draw(1, r, { accent: '#4d9fff' }, model(null));
-        assert.strictEqual(r.layersUsed && r.layersUsed.size, 1);
+        P.draw(0, r, { accent: '#4d9fff' }, model(null, { zone: 'front', cabinZone: 'front' }));
         assert.ok(r.n < 20000, 'a frame of ' + r.n + ' words');
+        const keys = r.targets.map((t) => t.key).join(' ');
+        ['zl:all', 'zl:roof', 'part:lower'].forEach((k) => assert.ok(keys.indexOf(k) >= 0, k + ' in ' + keys));
+        assert.ok(/light:\d\.\d/.test(keys), 'a light row: ' + keys);
     }],
-    ['every light place lands inside the cabin, the doors\' lights on the doors', () => {
-        const box = { x: 64, y: 72, w: 252, h: 444 }, g = carGeom(box);
+    ['every light the car may have gets a Polish name', () => {
+        const Z = require(path.join(R, 'apps', 'szs_ambient', 'zones'));
         Object.keys(PLACES).forEach((k) => {
-            const p = PLACES[k], pts = [[p[2], p[3]]].concat(p[4] != null ? [[p[4], p[5]]] : []);
-            pts.forEach((f) => {
-                const q = g.at(f[0], f[1]);
-                assert.ok(q[0] >= box.x && q[0] <= box.x + box.w, p[0] + ' x ' + q[0]);
-                assert.ok(q[1] >= box.y && q[1] <= box.y + box.h, p[0] + ' y ' + q[1]);
-                if (/door (line|decor)/i.test(p[0])) assert.ok(q[0] <= box.x + g.door + 2 || q[0] >= box.x + box.w - g.door - 2, p[0] + ' on its door');
-            });
+            const n = Z.lightName({ name: PLACES[k][0] });
+            assert.ok(n && !/Driver|Passenger|door|line/.test(n), PLACES[k][0] + ' -> ' + n);
         });
+        assert.ok(/4A/.test(Z.lightName({ name: 'Light 4A' })));
     }],
 ];

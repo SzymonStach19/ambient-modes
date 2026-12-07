@@ -22,7 +22,7 @@ const D = require('./drive');
 const Z = require('./zones');
 const S = require('./scenes');
 const P = require('./pages');
-const { createLooks, lookFor, sceneOf, blendTo, MAX_COLORS } = require('./looks');
+const { createLooks, lookFor, sceneOf, colourOf, lightId, blendTo, MAX_COLORS, MAX_PRESETS } = require('./looks');
 const { createProfile } = require('./profiles');
 const { othersWrite } = require('./others');
 const { gate } = require('./gate');
@@ -58,7 +58,7 @@ mgu.run({
             let mode = null, phev = false, othersOn = false;
             const away = createAway({ idleMs: cfg.idleMs });
             const prof = createProfile();
-            const ui0 = { tab: 0, edit: 'base', zone: 'all' };
+            const ui0 = { tab: 0, edit: 'base', zone: 'all', part: 'all', page: 0 };
             const get = (k) => settings.get(k);
             const key = () => { const p = prof.current(); return looks.keyFor(get('perProfile') === true, p && p.id, p && p.guest); };
             const modesList = () => (phev || cfg.phevByDefault ? D.KIND_MODES.phev : D.KIND_MODES.ice);
@@ -101,9 +101,9 @@ mgu.run({
                         : 'another app writes the lights') + ')');
                     return;
                 }
-                const sc = sceneOf(look, Z.zoneOf);
+                const sc = sceneOf(look, Z.zoneOf, S.partOf);
                 const carZones = sc.carZones;
-                lights.carOwn('zones', carZones.length ? (l) => carZones.indexOf(Z.zoneOf(l)) >= 0 : null);
+                lights.carOwn('zones', sc.car);
                 if (!sc.scene) { lights.carColour(); log.info('ambient: the car\'s own colour'); return; }
                 // the change blends from what each light shows now (a still look only: a moving one goes on at once)
                 let next = sc.scene;
@@ -197,12 +197,27 @@ mgu.run({
                 looks.update(key(), (s) => fn(edited(s), v));
                 apply(false); changed();
             });
-            /** The colour of what is edited: the zone's own, else the look's; 'car' for the car's own. */
-            const picking = (lk) => {
-                if (ui0.zone !== 'all') { const z = lk.zones[ui0.zone]; if (z) return z; }
-                return lk.color || 'car';
+            /*
+             * What is edited (ui0.zone, ui0.part): the whole cabin, a zone or one light ('light:<bus.nad>'), all of it or
+             * only its lines ('upper') or its lit trim ('lower'). Its slot in the look: the look's colour, zones[slot] or
+             * lights[id]. Its colour: the slot's own, else what it gets now from the rest of the look.
+             */
+            const lightOf = (id) => (lights.lights.length ? lights.lights : sample()).filter((l) => lightId(l) === id)[0] || null;
+            const slotOf = () => {
+                if (ui0.zone.indexOf('light:') === 0) return { in: 'lights', k: ui0.zone.slice(6) };
+                if (ui0.zone === 'all') return ui0.part === 'all' ? { in: 'color' } : { in: 'zones', k: 'all:' + ui0.part };
+                return { in: 'zones', k: ui0.part === 'all' ? ui0.zone : ui0.zone + ':' + ui0.part };
             };
-            const setPicked = (lk, c) => { if (ui0.zone === 'all') lk.color = c; else lk.zones[ui0.zone] = c; };
+            const ownOf = (lk) => { const s = slotOf(); return s.in === 'color' ? lk.color : lk[s.in][s.k] || null; };
+            const picking = (lk) => {
+                const own = ownOf(lk);
+                if (own) return own;
+                if (ui0.zone.indexOf('light:') === 0) { const l = lightOf(ui0.zone.slice(6)); return l ? colourOf(lk, l, Z.zoneOf, S.partOf(l)) : lk.color || 'car'; }
+                const z = ui0.zone, p = ui0.part;
+                const v = (z !== 'all' && p !== 'all' && lk.zones[z]) || (p !== 'all' && lk.zones['all:' + p]) || lk.color;
+                return v || 'car';
+            };
+            const setPicked = (lk, c) => { const s = slotOf(); if (s.in === 'color') lk.color = c === 'car' ? null : c; else lk[s.in][s.k] = c; };
             const recolor = (lk, f) => {
                 const c = picking(lk);
                 if (c === 'car') return;
@@ -211,9 +226,12 @@ mgu.run({
             const hueOfLook = (lk) => { const c = picking(lk); return c === 'car' ? 0 : S.hueOf(c.rgb); };
             const sameRgb = (a, b) => a.rgb.every((x, i) => Math.abs(x - b[i]) < 4);
             const acts = {
-                edit: (k) => { ui0.edit = k; if (k !== 'base') ui0.zone = 'all'; changed(); },
-                editMode: (k) => { ui0.edit = k; ui0.zone = 'all'; ui0.tab = 0; changed(); },
-                zone: (z) => { ui0.zone = z; changed(); },
+                edit: (k) => { ui0.edit = k; if (k !== 'base') { ui0.zone = 'all'; ui0.part = 'all'; } changed(); },
+                editMode: (k) => { ui0.edit = k; ui0.zone = 'all'; ui0.part = 'all'; ui0.tab = 0; changed(); },
+                zone: (z) => { if (ui0.zone !== z) ui0.page = 0; ui0.zone = z; changed(); },
+                page: (d) => { ui0.page = Math.max(0, ui0.page + d); changed(); },
+                light: (id) => { ui0.zone = ui0.zone === 'light:' + id ? 'all' : 'light:' + id; changed(); },
+                part: (p) => { ui0.part = p; changed(); },
                 color: edit('color', (lk, rgb) => {
                     const c = picking(lk), bright = c !== 'car' ? c.bright : cfg.startBright;
                     if (lk.anim === 'cycle') {
@@ -224,8 +242,13 @@ mgu.run({
                     }
                     setPicked(lk, { rgb, bright });
                 }),
-                carColor: edit('car colour', (lk) => { if (ui0.zone === 'all') lk.color = null; else lk.zones[ui0.zone] = 'car'; }),
-                zoneReset: edit('zone reset', (lk) => { delete lk.zones[ui0.zone]; }),
+                carColor: edit('car colour', (lk) => setPicked(lk, 'car')),
+                // the slot's own colour taken away: it gets the rest of the look's again
+                zoneReset: edit('zone reset', (lk) => { const sl = slotOf(); if (sl.in !== 'color') delete lk[sl.in][sl.k]; }),
+                hue: edit('hue', (lk, h) => {
+                    const c = picking(lk);
+                    setPicked(lk, { rgb: S.hsv(h, 1, 1), bright: c !== 'car' ? c.bright : cfg.startBright });
+                }),
                 hueUp: edit('hue up', (lk) => recolor(lk, (c) => ({ rgb: S.hsv(S.stepHue(hueOfLook(lk), 15), 1, 1), bright: c.bright }))),
                 hueDown: edit('hue down', (lk) => recolor(lk, (c) => ({ rgb: S.hsv(S.stepHue(hueOfLook(lk), -15), 1, 1), bright: c.bright }))),
                 brighter: edit('brighter', (lk) => recolor(lk, (c) => ({ rgb: c.rgb, bright: Math.min(100, c.bright + 10) }))),
@@ -237,6 +260,29 @@ mgu.run({
                 }),
                 speed: edit('speed', (lk, speed) => { lk.speed = speed; }),
                 clearColors: edit('clear colours', (lk) => { lk.colors = []; }),
+                // the presets: the look edited saved whole (every zone's and light's colour, the animation), put back on
+                // the look edited, taken away
+                presetSave: guard('preset save', () => {
+                    used();
+                    looks.update(key(), (s) => {
+                        if (s.presets.length >= MAX_PRESETS) return;
+                        let n = 1;
+                        while (s.presets.some((p) => p.name === 'Zestaw ' + n)) n++;
+                        s.presets.push({ name: 'Zestaw ' + n, look: copy(edited(s)) });
+                    });
+                    changed();
+                }),
+                presetUse: guard('preset use', (i) => {
+                    used();
+                    looks.update(key(), (s) => {
+                        const p = s.presets[i];
+                        if (!p) return;
+                        if (ui0.edit === 'base') s.base = copy(p.look); else s.modes[ui0.edit] = copy(p.look);
+                    });
+                    ui0.zone = 'all'; ui0.part = 'all';
+                    apply(true); changed();
+                }),
+                presetDrop: guard('preset drop', (i) => { looks.update(key(), (s) => { s.presets.splice(i, 1); }); changed(); }),
                 ownLook: edit('own look', () => { /* edited() made the copy */ }),
                 dropLook: guard('drop look', () => {
                     if (ui0.edit === 'base') return;
@@ -263,9 +309,10 @@ mgu.run({
                 else if (lights.state === 'none') notice = { text: 'Moduły świateł nie odpowiadają (auto uśpione?): spróbuję ponownie' };
                 const names = looks.names().map((n) => { const s = looks.set(n.key); return { key: n.key, name: n.name, color: s.base.color }; });
                 return {
-                    act: acts, set, look, edit: ui0.edit, zone: ui0.edit === 'base' || set.modes[ui0.edit] ? ui0.zone : 'all',
+                    act: acts, set, look, edit: ui0.edit, zone: ui0.edit === 'base' || set.modes[ui0.edit] ? ui0.zone : 'all', part: ui0.part,
+                    own: !!ownOf(look), tab: ui0.tab, page: ui0.page,
                     // the cabin picture: the look edited on Wygląd, what the car shows now on the other tabs
-                    cabinLook: ui0.tab === 0 ? look : lookFor(set, mode), cabinZone: ui0.tab === 0 ? ui0.zone : 'all', cabinPick: ui0.tab === 0 && (ui0.edit === 'base' || !!set.modes[ui0.edit]),
+                    cabinLook: ui0.tab === 0 ? look : lookFor(set, mode), cabinZone: ui0.tab === 0 ? ui0.zone : 'all', cabinPart: ui0.tab === 0 ? ui0.part : 'all', cabinPick: ui0.tab === 0 && (ui0.edit === 'base' || !!set.modes[ui0.edit]),
                     picking: pick, hue: pick === 'car' ? 0 : S.hueOf(pick.rgb), mode, modes: list,
                     lights: shownLights, lightsFrom: lights.lights.length ? 'car' : 'sample',
                     profile: prof.current(), perProfile: get('perProfile') === true, key: k, names, notice, t: Date.now(),

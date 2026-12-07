@@ -121,4 +121,42 @@ module.exports = [
         assert.strictEqual(L.blendTo(null, () => BLUE), null);
         assert.strictEqual(L.blendTo(next, null), next);
     }],
+    ['a light: its own colour, its zone part\'s, its zone\'s, the cabin part\'s, the look\'s', () => {
+        const GRN = { rgb: [0, 255, 0], bright: 50 }, WHT = { rgb: [255, 255, 255], bright: 100 };
+        const lk = L.cleanLook({ color: BLUE, zones: { dash: RED, 'dash:lower': YEL, 'all:lower': GRN, front: 'car' }, lights: { '0.3': WHT } });
+        const at = (l) => L.colourOf(lk, l, Z.zoneOf);
+        assert.deepStrictEqual(at({ name: 'Dash line centre', part: 'upper', bus: 0, nad: 1 }), RED);
+        assert.deepStrictEqual(at({ name: 'Dash decor centre', part: 'lower', bus: 0, nad: 2 }), YEL);
+        assert.deepStrictEqual(at({ name: 'Footwell driver front', part: 'lower', bus: 1, nad: 4 }), GRN);
+        assert.deepStrictEqual(at({ name: 'Console line driver front', part: 'upper', bus: 1, nad: 5 }), BLUE);
+        assert.strictEqual(at({ name: 'Driver front door line', part: 'upper', bus: 1, nad: 8 }), 'car');
+        assert.deepStrictEqual(at({ name: 'Passenger front door line', part: 'upper', bus: 0, nad: 3 }), WHT);   // its own, over front: car
+        // the scene: the car's lights given back one by one, the rest picked
+        const sc = L.sceneOf(lk, Z.zoneOf);
+        assert.ok(sc.car({ name: 'Driver front door line', part: 'upper', bus: 1, nad: 8 }));
+        assert.ok(!sc.car({ name: 'Passenger front door line', part: 'upper', bus: 0, nad: 3 }));
+        assert.deepStrictEqual(sc.scene.pick({ name: 'Dash decor centre', part: 'lower', bus: 0, nad: 2 }), YEL);
+        assert.deepStrictEqual(sc.carZones, ['front']);
+    }],
+    ['parts, single lights and presets survive looks.json and a restart; junk is dropped', () => {
+        const file = path.join(tmp(), 'looks.json');
+        const a = L.createLooks({ file, log: quiet });
+        a.update('shared', (s) => {
+            s.base.zones['footwell:lower'] = RED;
+            s.base.zones['all:upper'] = 'car';
+            s.base.zones['bogus:upper'] = RED;
+            s.base.lights = { '1.8': YEL, '../x': RED, '0.3': 'car' };
+            s.presets.push({ name: 'Wieczór', look: JSON.parse(JSON.stringify(s.base)) });
+            for (let i = 0; i < 12; i++) s.presets.push({ name: '', look: {} });
+        });
+        const b = L.createLooks({ file, log: quiet }).set('shared');
+        assert.deepStrictEqual(b.base.zones['footwell:lower'], RED);
+        assert.strictEqual(b.base.zones['all:upper'], 'car');
+        assert.strictEqual(b.base.zones['bogus:upper'], undefined);
+        assert.deepStrictEqual(b.base.lights, { '1.8': YEL, '0.3': 'car' });
+        assert.strictEqual(b.presets.length, L.MAX_PRESETS);
+        assert.strictEqual(b.presets[0].name, 'Wieczór');
+        assert.deepStrictEqual(b.presets[0].look.lights['1.8'], YEL);
+        assert.strictEqual(b.presets[1].name, 'Zestaw 2');
+    }],
 ];

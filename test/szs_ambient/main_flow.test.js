@@ -187,4 +187,43 @@ module.exports = [
         await wait(200);
         near(last(h.car, 1).rgb, [254, 0, 0]);
     }],
+    ['lines and lit trim apart, one light on its own, a preset saved and put back', async () => {
+        const h = await boot();
+        const m = () => h.model();
+        // the last colour a light got: written to it, or to its whole bus (NAD 0)
+        const at = (bus, nad) => h.car.writes.filter((w) => w.bus === bus && (w.nad === nad || w.nad === 0) && w.on === 1).pop();
+        // the whole cabin's lit trim (the footwell, a lower light) green; the dash line (upper) stays blue
+        m().act.part('lower');
+        await wait(20);
+        m().act.color([0, 255, 60]);
+        await wait(300);
+        near(at(0, 2).rgb, [0, 254, 60], 'footwell');
+        near(at(0, 1).rgb, [0, 70, 254], 'dash line');
+        assert.deepStrictEqual(m().set.base.zones['all:lower'].rgb, [0, 255, 60]);
+        // the door line alone red, by a tap on it in the cabin
+        m().act.light('1.1');
+        await wait(20);
+        assert.strictEqual(m().zone, 'light:1.1');
+        m().act.color([255, 0, 0]);
+        await wait(300);
+        near(at(1, 1).rgb, [254, 0, 0], 'door line');
+        near(at(0, 1).rgb, [0, 70, 254], 'dash line still');
+        // saved as a preset, everything made white, the preset put back
+        m().act.presetSave();
+        await wait(20);
+        assert.strictEqual(m().set.presets.length, 1);
+        assert.strictEqual(m().set.presets[0].name, 'Zestaw 1');
+        m().act.zoneReset();                               // the door line back to the rest
+        m().act.light('1.1');                              // a second tap: the whole cabin again
+        await wait(20);
+        assert.strictEqual(m().zone, 'all');
+        assert.strictEqual(m().set.base.lights['1.1'], undefined);
+        m().act.presetUse(0);
+        await wait(1900);
+        assert.deepStrictEqual(m().set.base.lights['1.1'].rgb, [255, 0, 0]);
+        near(at(1, 1).rgb, [254, 0, 0], 'door line from the preset');
+        m().act.presetDrop(0);
+        await wait(20);
+        assert.strictEqual(m().set.presets.length, 0);
+    }],
 ];
