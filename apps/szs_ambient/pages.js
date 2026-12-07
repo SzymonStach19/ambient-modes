@@ -115,8 +115,10 @@ function side(cv, m) {
     const look = m.cabinLook || m.look, lights = m.lights || [], editing = m.tab === 0 && m.cabinPick;
     const zone = editing ? m.cabinZone || 'all' : 'all', part = editing ? m.cabinPart || 'all' : 'all';
     const one = isLight(zone), target = one ? lights.filter((l) => lightId(l) === zone.slice(6))[0] : null;
-    const listZone = one ? (target ? Z.zoneOf(target) : 'all') : zone;
+    const listZone = one ? m.list || (target ? Z.zoneOf(target) : 'all') : zone;
     const cycling = look && look.anim === 'cycle' && look.colors && look.colors.length >= 2;
+    // a cycle colours the whole cabin: nothing to pick by zone, part or light meanwhile
+    const pickable = editing && !cycling;
     // the zones: each with the colour it shows, how many lights; tap: edit it
     text(cv, 'STREFY', ZL.x + 4, ZL.y - 6, 13, C.sub, 'left', 'bold');
     ['all'].concat(Z.ZONES).forEach((z, i) => {
@@ -128,7 +130,7 @@ function side(cv, m) {
         const own = look && z !== 'all' && Object.keys(look.zones).some((k) => k === z || k.indexOf(z + ':') === 0);
         text(cv, z === 'all' ? 'Całe auto' : Z.ZONE_NAMES[z], ZL.x + 52, y + 24, 17, ls.length || z === 'all' ? C.text : C.dim, 'left', 'bold');
         text(cv, plural(ls.length) + (own ? ' · własny kolor' : ''), ZL.x + 52, y + 42, 12, C.sub);
-        if (editing && cv.target) cv.target(ZL.x, y, ZL.w, 52, () => m.act.zone(z), 'zl:' + z, 14);
+        if (pickable && cv.target) cv.target(ZL.x, y, ZL.w, 52, () => m.act.zone(z), 'zl:' + z, 14);
     });
     if (m.lightsFrom === 'sample') text(cv, 'przykład - auto jeszcze nie podało listew', ZL.x + 4, H - 8, 12, C.warn);
     // beside them: the lights of the zone, or (other tabs) what shows now
@@ -148,15 +150,18 @@ function side(cv, m) {
     // all of them, only the lines, only the lit trim
     const pw = (w - 24 - 8) / 3;
     [['all', 'Wszystkie'], ['upper', 'Linie'], ['lower', 'Podśw.']].forEach((p, i) => {
-        const px = x + 12 + i * (pw + 4), on = !one && part === p[0];
+        const px = x + 12 + i * (pw + 4), on = !one && !cycling && part === p[0], live = !one && !cycling;
         cv.roundRect(px, LL.y + 40, pw, 32, 16, on ? alpha(C.sel, 0.25) : C.raised);
         if (on) cv.strokeRoundRect(px, LL.y + 40, pw, 32, 16, 1.5, C.sel);
-        text(cv, p[1], px + pw / 2, LL.y + 61, 13, one ? C.dim : C.text, 'center', 'bold');
-        if (cv.target) cv.target(px, LL.y + 40, pw, 32, () => m.act.part(p[0]), 'part:' + p[0], 16);
+        text(cv, p[1], px + pw / 2, LL.y + 61, 13, live ? C.text : C.dim, 'center', 'bold');
+        if (live && cv.target) cv.target(px, LL.y + 40, pw, 32, () => m.act.part(p[0]), 'part:' + p[0], 16);
     });
     // the lights, a page at a time: each its colour and name; tap: that light alone (again: back to the zone)
     const ls = listZone === 'all' ? lights : Z.lightsIn(lights, listZone);
-    const rows = 9, pages = Math.max(1, Math.ceil(ls.length / rows)), page = Math.min(pages - 1, Math.max(0, m.page || 0));
+    const rows = 9, pages = Math.max(1, Math.ceil(ls.length / rows));
+    // the page asked for, or the one with the light picked
+    const pickedAt = one ? ls.indexOf(target) : -1;
+    const page = pickedAt >= 0 ? Math.floor(pickedAt / rows) : Math.min(pages - 1, Math.max(0, m.page || 0));
     const top = LL.y + 84;
     if (!ls.length) text(cv, 'auto nie zgłosiło tu listew', x + w / 2, top + 40, 14, C.dim, 'center');
     ls.slice(page * rows, page * rows + rows).forEach((l, i) => {
@@ -168,10 +173,14 @@ function side(cv, m) {
         text(cv, cut.charAt(0).toUpperCase() + cut.slice(1), x + 40, y + 20, 13, lit ? C.text : C.sub, 'left', sel ? 'bold' : 'label');
         const own = m.look && id && m.look.lights && m.look.lights[id];
         if (own) text(cv, 'własny', x + w - 18, y + 20, 11, C.ok, 'right', 'bold');
-        if (id && cv.target) cv.target(x + 10, y, w - 20, 30, () => m.act.light(id), 'light:' + id, 10);
+        // (the sample's lights are not the car's: no colour of their own for them)
+        if (pickable && id && m.lightsFrom !== 'sample' && cv.target) cv.target(x + 10, y, w - 20, 30, () => m.act.light(id), 'light:' + id, 10);
     });
     const by = LL.y + LL.h - 50;
-    if (pages > 1) {
+    if (cycling) {
+        text(cv, 'Przenikanie: cała kabina', x + w / 2, by + 16, 14, C.warn, 'center', 'bold');
+        text(cv, 'strefy i listwy: przy Stały lub Oddech', x + w / 2, by + 34, 12, C.sub, 'center');
+    } else if (pages > 1) {
         chip(cv, x + 16, by, 56, 36, '<', false, () => m.act.page(-1), 'page-');
         text(cv, (page + 1) + ' / ' + pages, x + w / 2, by + 24, 15, C.sub, 'center', 'bold');
         chip(cv, x + w - 72, by, 56, 36, '>', false, () => m.act.page(1), 'page+');
@@ -210,7 +219,8 @@ function looksPage(cv, m) {
     cv.roundRect(x0, TOP + 114, span, 44, 14, C.raised);
     swatch(cv, x0 + 24, TOP + 136, 9, m.picking || 'car');
     text(cv, where, x0 + 46, TOP + 143, 19, C.text, 'left', 'bold');
-    text(cv, m.own || (m.zone === 'all' && m.part === 'all') ? 'własny kolor' : 'jak reszta kabiny', right - 16, TOP + 142, 14, m.own ? C.ok : C.sub, 'right', 'bold');
+    const cyc = m.look.anim === 'cycle' && m.look.colors.length >= 2;
+    text(cv, cyc ? 'przenikanie: cała kabina' : m.own || (m.zone === 'all' && m.part === 'all') ? 'własny kolor' : 'jak reszta kabiny', right - 16, TOP + 142, 14, cyc ? C.warn : m.own ? C.ok : C.sub, 'right', 'bold');
     // 3. the colour: swatches and BMW's own (Przenikanie: a tap adds the colour to the cycle, a tap on one in it takes it out)
     const cycling = m.look.anim === 'cycle';
     const cur = m.picking;

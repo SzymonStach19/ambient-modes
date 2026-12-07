@@ -42,11 +42,19 @@ module.exports = [
     }],
     ['a frame stays small; the zones and the lights of the chosen zone are buttons', () => {
         const r = new Recorder(1600, 520);
-        P.draw(0, r, { accent: '#4d9fff' }, model(null, { zone: 'front', cabinZone: 'front' }));
+        P.draw(0, r, { accent: '#4d9fff' }, model(null, { zone: 'front', cabinZone: 'front', lightsFrom: 'car' }));
         assert.ok(r.n < 20000, 'a frame of ' + r.n + ' words');
         const keys = r.targets.map((t) => t.key).join(' ');
         ['zl:all', 'zl:roof', 'part:lower'].forEach((k) => assert.ok(keys.indexOf(k) >= 0, k + ' in ' + keys));
         assert.ok(/light:\d\.\d/.test(keys), 'a light row: ' + keys);
+        // the sample's lights are not the car's; a cycle colours the whole cabin: no picking then
+        const r2 = new Recorder(1600, 520);
+        P.draw(0, r2, { accent: '#4d9fff' }, model(null, { zone: 'front', cabinZone: 'front' }));
+        assert.ok(!/light:/.test(r2.targets.map((t) => t.key).join(' ')));
+        const m3 = model(null, { edit: 'sportplus' }); m3.look = m3.set.modes.sportplus; m3.cabinLook = m3.look; m3.lightsFrom = 'car';
+        const r3 = new Recorder(1600, 520);
+        P.draw(0, r3, { accent: '#4d9fff' }, m3);
+        assert.ok(!/zl:|part:|light:/.test(r3.targets.map((t) => t.key).join(' ')));
     }],
     ['every light the car may have gets a Polish name', () => {
         const Z = require(path.join(R, 'apps', 'szs_ambient', 'zones'));

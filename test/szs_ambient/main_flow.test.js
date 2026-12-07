@@ -214,14 +214,26 @@ module.exports = [
         assert.strictEqual(m().set.presets.length, 1);
         assert.strictEqual(m().set.presets[0].name, 'Zestaw 1');
         m().act.zoneReset();                               // the door line back to the rest
-        m().act.light('1.1');                              // a second tap: the whole cabin again
+        m().act.light('1.1');                              // a second tap: back to the zone listed (the whole cabin)
         await wait(20);
         assert.strictEqual(m().zone, 'all');
+        m().act.zone('front');                             // from the front doors' list: back to the front doors
+        m().act.light('1.1'); m().act.light('1.1');
+        await wait(20);
+        assert.strictEqual(m().zone, 'front');
+        m().act.zone('all');
         assert.strictEqual(m().set.base.lights['1.1'], undefined);
         m().act.presetUse(0);
         await wait(1900);
         assert.deepStrictEqual(m().set.base.lights['1.1'].rgb, [255, 0, 0]);
         near(at(1, 1).rgb, [254, 0, 0], 'door line from the preset');
+        // saving while editing a mode that has no look of its own does not give it one
+        m().act.edit('sportind');
+        m().act.presetSave();
+        await wait(20);
+        assert.strictEqual(m().set.modes.sportind, null);
+        assert.strictEqual(m().set.presets.length, 2);
+        m().act.presetDrop(1);
         m().act.presetDrop(0);
         await wait(20);
         assert.strictEqual(m().set.presets.length, 0);

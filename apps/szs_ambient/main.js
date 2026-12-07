@@ -58,7 +58,7 @@ mgu.run({
             let mode = null, phev = false, othersOn = false;
             const away = createAway({ idleMs: cfg.idleMs });
             const prof = createProfile();
-            const ui0 = { tab: 0, edit: 'base', zone: 'all', part: 'all', page: 0 };
+            const ui0 = { tab: 0, edit: 'base', zone: 'all', part: 'all', page: 0, list: 'all' };
             const get = (k) => settings.get(k);
             const key = () => { const p = prof.current(); return looks.keyFor(get('perProfile') === true, p && p.id, p && p.guest); };
             const modesList = () => (phev || cfg.phevByDefault ? D.KIND_MODES.phev : D.KIND_MODES.ice);
@@ -226,11 +226,13 @@ mgu.run({
             const hueOfLook = (lk) => { const c = picking(lk); return c === 'car' ? 0 : S.hueOf(c.rgb); };
             const sameRgb = (a, b) => a.rgb.every((x, i) => Math.abs(x - b[i]) < 4);
             const acts = {
-                edit: (k) => { ui0.edit = k; if (k !== 'base') { ui0.zone = 'all'; ui0.part = 'all'; } changed(); },
-                editMode: (k) => { ui0.edit = k; ui0.zone = 'all'; ui0.part = 'all'; ui0.tab = 0; changed(); },
-                zone: (z) => { if (ui0.zone !== z) ui0.page = 0; ui0.zone = z; changed(); },
+                edit: (k) => { ui0.edit = k; if (k !== 'base') { ui0.zone = 'all'; ui0.list = 'all'; ui0.part = 'all'; ui0.page = 0; } changed(); },
+                editMode: (k) => { ui0.edit = k; ui0.zone = 'all'; ui0.list = 'all'; ui0.part = 'all'; ui0.page = 0; ui0.tab = 0; changed(); },
+                // the zone edited and listed; a light picked from the list keeps the list where it is, a second tap on it
+                // goes back to the zone listed
+                zone: (z) => { if (ui0.list !== z) ui0.page = 0; ui0.zone = z; ui0.list = z; changed(); },
                 page: (d) => { ui0.page = Math.max(0, ui0.page + d); changed(); },
-                light: (id) => { ui0.zone = ui0.zone === 'light:' + id ? 'all' : 'light:' + id; changed(); },
+                light: (id) => { ui0.zone = ui0.zone === 'light:' + id ? ui0.list : 'light:' + id; changed(); },
                 part: (p) => { ui0.part = p; changed(); },
                 color: edit('color', (lk, rgb) => {
                     const c = picking(lk), bright = c !== 'car' ? c.bright : cfg.startBright;
@@ -268,7 +270,7 @@ mgu.run({
                         if (s.presets.length >= MAX_PRESETS) return;
                         let n = 1;
                         while (s.presets.some((p) => p.name === 'Zestaw ' + n)) n++;
-                        s.presets.push({ name: 'Zestaw ' + n, look: copy(edited(s)) });
+                        s.presets.push({ name: 'Zestaw ' + n, look: copy(s.modes[ui0.edit] || s.base) });
                     });
                     changed();
                 }),
@@ -279,7 +281,7 @@ mgu.run({
                         if (!p) return;
                         if (ui0.edit === 'base') s.base = copy(p.look); else s.modes[ui0.edit] = copy(p.look);
                     });
-                    ui0.zone = 'all'; ui0.part = 'all';
+                    ui0.zone = 'all'; ui0.list = 'all'; ui0.part = 'all'; ui0.page = 0;
                     apply(true); changed();
                 }),
                 presetDrop: guard('preset drop', (i) => { looks.update(key(), (s) => { s.presets.splice(i, 1); }); changed(); }),
@@ -310,7 +312,7 @@ mgu.run({
                 const names = looks.names().map((n) => { const s = looks.set(n.key); return { key: n.key, name: n.name, color: s.base.color }; });
                 return {
                     act: acts, set, look, edit: ui0.edit, zone: ui0.edit === 'base' || set.modes[ui0.edit] ? ui0.zone : 'all', part: ui0.part,
-                    own: !!ownOf(look), tab: ui0.tab, page: ui0.page,
+                    own: !!ownOf(look), tab: ui0.tab, page: ui0.page, list: ui0.list,
                     // the cabin picture: the look edited on Wygląd, what the car shows now on the other tabs
                     cabinLook: ui0.tab === 0 ? look : lookFor(set, mode), cabinZone: ui0.tab === 0 ? ui0.zone : 'all', cabinPart: ui0.tab === 0 ? ui0.part : 'all', cabinPick: ui0.tab === 0 && (ui0.edit === 'base' || !!set.modes[ui0.edit]),
                     picking: pick, hue: pick === 'car' ? 0 : S.hueOf(pick.rgb), mode, modes: list,
