@@ -27,7 +27,7 @@ shots.forEach((s) => {
     const cv = new Canvas(1600, 520);
     cv.own = true; cv.target = () => cv;
     const m = Object.assign({}, base, s[2]);
-    m.cabinLook = s[1] === 0 ? m.look : L.lookFor(set, m.mode); m.cabinZone = s[1] === 0 ? m.zone : 'all';
+    m.cabinLook = s[1] === 0 ? m.look : L.lookFor(set, m.mode); m.cabinZone = s[1] === 0 ? m.zone : 'all'; m.cabinPick = s[1] === 0;
     P.draw(s[1], cv, { accent: '#4d9fff', text: '#ffffff' }, m);
     fs.writeFileSync(path.join(out, s[0] + '.png'), cv.png());
 });

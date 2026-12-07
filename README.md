@@ -9,9 +9,11 @@ osobne kolory.
 
 ## Co umie
 
-- **Widok kabiny z góry** (lewa strona ekranu). Każda listwa LED jest narysowana tam, gdzie siedzi w aucie, w kolorze,
-  który dostanie. Wybrana strefa świeci i jest podpisana, reszta jest przygaszona. Na kartach Tryby jazdy i Profil
-  widok pokazuje to, co auto świeci teraz.
+- **Widok auta z góry** (`cartop.js`, lewa strona ekranu): X5 narysowany z góry z wyciętym dachem. Na zewnątrz
+  widać karoserię z połyskiem lakieru, nerki, reflektory, lusterka, szyby i tylne lampy, w środku deskę, kierownicę,
+  konsolę i fotele. Każda listwa LED świeci tam, gdzie siedzi w aucie, a kabina delikatnie łapie kolor ambientu. Obok
+  jest lista stref z kolorem i liczbą listew; dotknięcie strefy na liście wybiera ją do edycji. Zanim auto poda swoje
+  listwy, widać przykładowy układ (G20).
 - **Strefy:** Deska rozdzielcza, Drzwi przednie, Drzwi tylne, Konsola środkowa, Podłoga i Dach z resztą. Każda strefa
   może mieć własny kolor albo zostać przy kolorze auta.
 - **Kolor:** 12 próbek do wyboru, odcień zmieniany co 15°, jasność co 10 %. Jest też „BMW auto”, czyli kolor z menu BMW.

@@ -17,6 +17,7 @@ const G = require('./kit/gauges');
 const Z = require('./zones');
 const D = require('./drive');
 const S = require('./scenes');
+const { drawCar } = require('./cartop');
 const { ANIMS, ANIM_NAMES, SPEED_NAMES, MAX_COLORS, sceneOf } = require('./looks');
 
 const TABS = ['Wygląd', 'Tryby jazdy', 'Profil'];
@@ -92,41 +93,47 @@ function stepper(cv, x, y, label, value, minus, plus, key, signs) {
     return 2 * b + 150;
 }
 
-/* ---------- the cabin from above ---------- */
-const CAB = { x: 40, y: TOP + 30, w: 470, h: 400 };
+/* ---------- the car from above, its lights, the zones ---------- */
+const CAR = { x: 76, y: TOP + 16, w: 230, h: 438 };
+const LEGEND = { x: 352, y: TOP + 40, w: 188 };
 function cabin(cv, m) {
-    const x0 = CAB.x, y0 = CAB.y, w = CAB.w, h = CAB.h;
-    // the body: a rounded shell, the windscreen at the top, the boot at the bottom
-    cv.roundRect(x0 + 30, y0 - 10, w - 60, h + 20, 70, '#0b0f15');
-    cv.strokeRoundRect(x0 + 30, y0 - 10, w - 60, h + 20, 70, 2, C.line);
-    cv.roundRect(x0 + 70, y0 + 4, w - 140, 26, 13, '#111a26');
-    // seats (front pair, rear bench)
-    const P = (fx, fy) => [x0 + fx * w, y0 + fy * h];
-    [[0.22, 0.3], [0.62, 0.3]].forEach((s) => { const p = P(s[0], s[1]); cv.roundRect(p[0], p[1], 0.16 * w, 0.2 * h, 18, '#141a23'); });
-    const rb = P(0.2, 0.6); cv.roundRect(rb[0], rb[1], 0.6 * w, 0.17 * h, 20, '#141a23');
-    // the lights: lines for the strips, dots for the single ones; the edited zone glows, the rest are dimmer
     const zone = m.cabinZone, look = m.cabinLook || m.look;
     const lights = m.lights || [];
+    // the cabin's wash: the look's colour (the first of a cycle), none for the car's own
+    const wash = look && (look.anim === 'cycle' && look.colors && look.colors.length >= 2 ? colorAt(look, { name: '', y: 0 }, Z.zoneOf, m.t) : look.color);
+    const car = drawCar(cv, CAR, { glow: wash && wash !== 'car' ? wash : null });
+    // the lights: lines for the strips, dots for the single ones; the edited zone glows, the rest are dimmer
     const order = lights.slice().sort((a, b) => (Z.zoneOf(a) === zone) - (Z.zoneOf(b) === zone));
     order.forEach((l) => {
         const lit = !zone || zone === 'all' || Z.zoneOf(l) === zone;
         const c = colorAt(look, l, Z.zoneOf, m.t);
-        const col = c === 'car' ? '#4a5260' : shown(c);
-        const a = P(l.x, l.y), b = l.x2 != null ? P(l.x2, l.y2) : null;
+        const col = c === 'car' ? '#59626f' : shown(c);
+        const a = car.at(l.x, l.y), b = l.x2 != null ? car.at(l.x2, l.y2) : null;
         if (lit && c !== 'car') {
-            if (b) cv.line(a[0], a[1], b[0], b[1], 18, alpha(col, 0.22)); else cv.circle(a[0], a[1], 17, alpha(col, 0.22));
+            if (b) { cv.line(a[0], a[1], b[0], b[1], 16, alpha(col, 0.16)); cv.line(a[0], a[1], b[0], b[1], 9, alpha(col, 0.3)); }
+            else { cv.circle(a[0], a[1], 13, alpha(col, 0.16)); cv.circle(a[0], a[1], 8, alpha(col, 0.3)); }
         }
-        const fade = lit ? 1 : 0.3;
-        if (b) cv.line(a[0], a[1], b[0], b[1], 7, alpha(col, fade)); else cv.circle(a[0], a[1], 8, alpha(col, fade));
-        if (c === 'car' && lit) { if (b) cv.line(a[0], a[1], b[0], b[1], 2, C.sub); else cv.circle(a[0], a[1], 3, C.sub); }
+        const k = lit ? 1 : 0.28;
+        if (b) cv.line(a[0], a[1], b[0], b[1], 4, alpha(col, k)); else cv.circle(a[0], a[1], 4.5, alpha(col, k));
+        if (lit && c !== 'car') { if (b) cv.line(a[0], a[1], b[0], b[1], 1.5, alpha('#ffffff', 0.55)); else cv.circle(a[0], a[1], 1.8, alpha('#ffffff', 0.6)); }
+        if (c === 'car' && lit) { if (b) cv.line(a[0], a[1], b[0], b[1], 1.5, C.text); else cv.circle(a[0], a[1], 2, C.text); }
     });
-    // the zone's name under the car, and what the lights are
-    const label = !zone || zone === 'all' ? 'Całe auto' : Z.ZONE_NAMES[zone];
-    const n = !zone || zone === 'all' ? lights.length : Z.lightsIn(lights, zone).length;
-    text(cv, label, x0 + w / 2, H - 24, 22, C.text, 'center', 'bold');
-    text(cv, n + (n === 1 ? ' listwa' : n >= 2 && n <= 4 ? ' listwy' : ' listew') + (m.lightsFrom === 'sample' ? ' (przykład, auto jeszcze nie odpowiedziało)' : ''),
-        x0 + w / 2, H - 4, 14, C.sub, 'center');
-    text(cv, 'przód', x0 + w / 2, y0 + 22, 12, C.dim, 'center', 'bold');
+    // the zones beside the car: what each one is, its colour, how many lights; the chosen one lit (tap: choose it)
+    const pick = m.cabinPick ? m.act.zone : null;
+    text(cv, 'STREFY', LEGEND.x, LEGEND.y - 14, 13, C.sub, 'left', 'bold');
+    ['all'].concat(Z.ZONES).forEach((z, i) => {
+        const y = LEGEND.y + i * 50, on = (zone || 'all') === z;
+        const n = z === 'all' ? lights.length : Z.lightsIn(lights, z).length;
+        const cycling = look && look.anim === 'cycle' && look.colors && look.colors.length >= 2;
+        const zc = cycling ? wash : z === 'all' ? (look && look.color ? look.color : 'car') : (look && look.zones[z]) || (look && look.color) || 'car';
+        cv.roundRect(LEGEND.x, y, LEGEND.w, 42, 12, on ? alpha(C.sel, 0.2) : C.card);
+        if (on) cv.strokeRoundRect(LEGEND.x, y, LEGEND.w, 42, 12, 1.5, C.sel);
+        if (zc === 'car') { cv.circle(LEGEND.x + 20, y + 21, 8, C.dim); cv.circle(LEGEND.x + 20, y + 21, 4, C.card); } else cv.circle(LEGEND.x + 20, y + 21, 8, shown(zc));
+        text(cv, z === 'all' ? 'Całe auto' : Z.ZONE_NAMES[z], LEGEND.x + 38, y + 20, 15, on ? C.text : n ? C.text : C.dim, 'left', 'bold');
+        text(cv, n + (n === 1 ? ' listwa' : n >= 2 && n <= 4 ? ' listwy' : ' listew') + (z !== 'all' && look && look.zones[z] ? ' · własny kolor' : ''), LEGEND.x + 38, y + 36, 12, C.sub);
+        if (pick && cv.target) cv.target(LEGEND.x, y, LEGEND.w, 42, () => pick(z), 'legend:' + z, 12);
+    });
+    if (m.lightsFrom === 'sample') text(cv, 'przykład: auto jeszcze nie podało listew', LEGEND.x, LEGEND.y + 7 * 50 + 8, 12, C.warn);
 }
 
 /* ---------- Wygląd ---------- */

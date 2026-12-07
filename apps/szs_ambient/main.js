@@ -265,7 +265,7 @@ mgu.run({
                 return {
                     act: acts, set, look, edit: ui0.edit, zone: ui0.edit === 'base' || set.modes[ui0.edit] ? ui0.zone : 'all',
                     // the cabin picture: the look edited on Wygląd, what the car shows now on the other tabs
-                    cabinLook: ui0.tab === 0 ? look : lookFor(set, mode), cabinZone: ui0.tab === 0 ? ui0.zone : 'all',
+                    cabinLook: ui0.tab === 0 ? look : lookFor(set, mode), cabinZone: ui0.tab === 0 ? ui0.zone : 'all', cabinPick: ui0.tab === 0 && (ui0.edit === 'base' || !!set.modes[ui0.edit]),
                     picking: pick, hue: pick === 'car' ? 0 : S.hueOf(pick.rgb), mode, modes: list,
                     lights: shownLights, lightsFrom: lights.lights.length ? 'car' : 'sample',
                     profile: prof.current(), perProfile: get('perProfile') === true, key: k, names, notice, t: Date.now(),
