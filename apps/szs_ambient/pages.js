@@ -17,7 +17,7 @@ const G = require('./kit/gauges');
 const Z = require('./zones');
 const D = require('./drive');
 const S = require('./scenes');
-const { drawCar } = require('./cartop');
+const { drawCar, drawGlow, carGeom } = require('./cartop');
 const { ANIMS, ANIM_NAMES, SPEED_NAMES, MAX_COLORS, sceneOf } = require('./looks');
 
 const TABS = ['Wygląd', 'Tryby jazdy', 'Profil'];
@@ -101,7 +101,13 @@ function cabin(cv, m) {
     const lights = m.lights || [];
     // the cabin's wash: the look's colour (the first of a cycle), none for the car's own
     const wash = look && (look.anim === 'cycle' && look.colors && look.colors.length >= 2 ? colorAt(look, { name: '', y: 0 }, Z.zoneOf, m.t) : look.color);
-    const car = drawCar(cv, CAR, { glow: wash && wash !== 'car' ? wash : null });
+    // the car never changes: recorded once as a layer (the GPU renderer keeps it as a texture), a software canvas
+    // (the PC preview) draws it
+    const PAD = 40, local = { x: PAD, y: 8, w: CAR.w, h: CAR.h };
+    if (cv.recording) cv.blit(G.layer('szs_ambient_car', CAR.w + 2 * PAD, CAR.h + 16, (r) => drawCar(r, local)), CAR.x - PAD, CAR.y - 8);
+    else drawCar(cv, CAR);
+    const car = carGeom(CAR);
+    drawGlow(cv, car, wash && wash !== 'car' ? wash : null);
     // the lights: lines for the strips, dots for the single ones; the edited zone glows, the rest are dimmer
     const order = lights.slice().sort((a, b) => (Z.zoneOf(a) === zone) - (Z.zoneOf(b) === zone));
     order.forEach((l) => {

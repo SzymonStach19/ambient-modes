@@ -7,8 +7,9 @@
  * The body is drawn row by row from a width profile (half-width along the length), so it has the car's rounded
  * nose and tail and its wheel arches without paths or clipping.
  *
- *   const car = drawCar(cv, { x, y, w, h }, { glow })   glow: { rgb, bright } the cabin is lit with (a faint wash)
- *   car.at(px, py) -> [x, y] on the screen for a light place (lin.js: x 0 driver side .. 1 passenger side,
+ *   const car = drawCar(cv, { x, y, w, h })     the car (cache it: G.layer), -> carGeom(box)
+ *   drawGlow(cv, car, { rgb, bright })          the ambient light's faint wash over the cabin
+ *   carGeom(box).at(px, py) -> [x, y] on the screen for a light place (lin.js: x 0 driver side .. 1 passenger side,
  *                     y 0 dash .. 1 boot)
  *   car.cabin -> { x, y, w, h }   the open cabin on the screen
  */
@@ -44,11 +45,33 @@ function profile(cv, cx, y0, len, half, f, col, from, to) {
     }
 }
 
-function drawCar(cv, box, opts) {
-    const o = opts || {};
-    const len = box.h, half = Math.min(box.w / 2, len * 0.245), cx = box.x + box.w / 2, y0 = box.y;
+/** Where things are: the light places on the screen and the open cabin, without drawing (the same for a box). */
+function carGeom(box) {
+    const len = box.h, half = Math.min(box.w / 2, len * 0.245), cx = box.x + box.w / 2, y0 = box.y, door = 16;
     const Y = (t) => y0 + t * len;
     const HW = (t) => half * halfAt(t);
+    const cabin = { x: cx - HW(0.6) + door, y: Y(T.glassEnd), w: 2 * (HW(0.6) - door), h: Y(T.cabinEnd) - Y(T.glassEnd) };
+    // a light place -> the screen: x across the cabin (the doors' lights on the doors), y from the dash to the boot
+    const at = (fx, fy) => {
+        const t = T.glassEnd + 0.02 + (clamp01((fy - 0.1) / 0.8)) * (T.cabinEnd - T.glassEnd - 0.03);
+        const inner = HW(t) - door / 2;
+        return [cx - inner + fx * 2 * inner, Y(t)];
+    };
+    return { at, cabin, cx, half, Y, HW, len, y0, door };
+}
+
+/** The ambient light's wash on the cabin's trim, strongest along the doors (drawn over the car each frame). */
+function drawGlow(cv, g, glow) {
+    if (!glow) return;
+    const cab = g.cabin, c = '#' + glow.rgb.map(hex2).join(''), k = 0.06 + 0.1 * clamp01(glow.bright / 100);
+    cv.roundRect(cab.x, cab.y, cab.w, cab.h, 14, a(c, k * 0.3));
+    cv.roundRect(cab.x, cab.y + 10, 14, cab.h - 20, 7, a(c, k));
+    cv.roundRect(cab.x + cab.w - 14, cab.y + 10, 14, cab.h - 20, 7, a(c, k));
+}
+
+/** The car itself (no light): drawn once into a cached layer. -> carGeom(box) */
+function drawCar(cv, box) {
+    const g = carGeom(box), len = g.len, half = g.half, cx = g.cx, y0 = g.y0, Y = g.Y, HW = g.HW;
 
     // the shadow on the ground, soft (a few layers)
     [[1.12, 0.10], [1.07, 0.14], [1.03, 0.2]].forEach((s) => profile(cv, cx, y0 - 6, len + 12, half, s[0], a('#000000', s[1])));
@@ -72,7 +95,7 @@ function drawCar(cv, box, opts) {
     // the mirrors at the front of the doors
     [-1, 1].forEach((side) => {
         const t = T.glassEnd + 0.008, ex = cx + side * HW(t);
-        cv.convex([[ex - side * 4, Y(t) - 4], [ex + side * 22, Y(t) + 2], [ex + side * 20, Y(t) + 14], [ex - side * 4, Y(t) + 18]], '#20252c');
+        cv.quad([[ex - side * 4, Y(t) - 4], [ex + side * 22, Y(t) + 2], [ex + side * 20, Y(t) + 14], [ex - side * 4, Y(t) + 18]], '#20252c');
         cv.line(ex + side * 4, Y(t) + 3, ex + side * 19, Y(t) + 6, 2, '#4a525e');
     });
 
@@ -84,8 +107,8 @@ function drawCar(cv, box, opts) {
         for (let j = 1; j < 4; j++) cv.fillRect(cx + side * (gw / 2 + 2) - gw / 2 + j * gw / 4, gy + 3, 1, len * 0.038 - 6, a('#aab4c0', 0.35));
         // the headlights: slim, angled, inside the body's edge, the blue accent line through them
         const hx = cx + side * (HW(0.04) - 7);
-        cv.convex([[hx, Y(0.03)], [hx - side * half * 0.3, Y(0.018)], [hx - side * half * 0.31, Y(0.036)], [hx - side * 3, Y(0.055)]], '#cfd8e4');
-        cv.convex([[hx - side * 2, Y(0.034)], [hx - side * half * 0.26, Y(0.024)], [hx - side * half * 0.26, Y(0.03)], [hx - side * 3, Y(0.044)]], '#f4f8ff');
+        cv.quad([[hx, Y(0.03)], [hx - side * half * 0.3, Y(0.018)], [hx - side * half * 0.31, Y(0.036)], [hx - side * 3, Y(0.055)]], '#cfd8e4');
+        cv.quad([[hx - side * 2, Y(0.034)], [hx - side * half * 0.26, Y(0.024)], [hx - side * half * 0.26, Y(0.03)], [hx - side * 3, Y(0.044)]], '#f4f8ff');
         cv.line(hx - side * half * 0.08, Y(0.041), hx - side * half * 0.27, Y(0.026), 2, '#4d9fff');
         cv.line(cx + side * half * 0.32, Y(0.08), cx + side * half * 0.4, Y(T.hoodEnd - 0.01), 1.5, a('#ffffff', 0.12));
     });
@@ -93,24 +116,16 @@ function drawCar(cv, box, opts) {
 
     // the windscreen: dark glass narrowing towards the roof, a reflection across it
     const ws = (t, inset) => HW(t) - inset;
-    cv.convex([[cx - ws(T.hoodEnd, 18), Y(T.hoodEnd)], [cx + ws(T.hoodEnd, 18), Y(T.hoodEnd)],
+    cv.quad([[cx - ws(T.hoodEnd, 18), Y(T.hoodEnd)], [cx + ws(T.hoodEnd, 18), Y(T.hoodEnd)],
         [cx + ws(T.glassEnd, 14), Y(T.glassEnd)], [cx - ws(T.glassEnd, 14), Y(T.glassEnd)]], '#0b1017');
-    cv.convex([[cx - ws(T.hoodEnd, 22), Y(T.hoodEnd + 0.004)], [cx + ws(T.hoodEnd, 22), Y(T.hoodEnd + 0.004)],
+    cv.quad([[cx - ws(T.hoodEnd, 22), Y(T.hoodEnd + 0.004)], [cx + ws(T.hoodEnd, 22), Y(T.hoodEnd + 0.004)],
         [cx + ws(T.hoodEnd, 20), Y(T.hoodEnd + 0.03)], [cx - ws(T.hoodEnd, 20), Y(T.hoodEnd + 0.03)]], a('#9fb4cc', 0.06));
-    cv.convex([[cx - ws(T.hoodEnd, 30), Y(T.hoodEnd + 0.012)], [cx - ws(T.hoodEnd, 30) + 40, Y(T.hoodEnd + 0.012)],
+    cv.quad([[cx - ws(T.hoodEnd, 30), Y(T.hoodEnd + 0.012)], [cx - ws(T.hoodEnd, 30) + 40, Y(T.hoodEnd + 0.012)],
         [cx - ws(T.glassEnd, 34) + 70, Y(T.glassEnd - 0.012)], [cx - ws(T.glassEnd, 34) + 30, Y(T.glassEnd - 0.012)]], a('#ffffff', 0.05));
 
     // the open cabin: the floor between the doors (the doors' tops stay as the body's edge)
-    const door = 16;
-    const cab = { x: cx - HW(0.6) + door, y: Y(T.glassEnd), w: 2 * (HW(0.6) - door), h: Y(T.cabinEnd) - Y(T.glassEnd) };
+    const door = g.door, cab = g.cabin;
     cv.roundRect(cab.x, cab.y, cab.w, cab.h, 14, '#0a0c10');
-    if (o.glow) {
-        // the ambient light's wash on the trim, strongest along the doors
-        const c = '#' + o.glow.rgb.map(hex2).join(''), k = 0.06 + 0.1 * clamp01(o.glow.bright / 100);
-        cv.roundRect(cab.x, cab.y, cab.w, cab.h, 14, a(c, k * 0.3));
-        cv.roundRect(cab.x, cab.y + 10, 14, cab.h - 20, 7, a(c, k));
-        cv.roundRect(cab.x + cab.w - 14, cab.y + 10, 14, cab.h - 20, 7, a(c, k));
-    }
     // the B-pillars and the doors' split
     [-1, 1].forEach((side) => {
         const bx = side < 0 ? cab.x - door : cab.x + cab.w, by = Y(0.59);
@@ -149,24 +164,18 @@ function drawCar(cv, box, opts) {
     [0.27, 0.5, 0.73].forEach((fx) => { const q = C(fx, 0.758); cv.roundRect(q[0] - cab.w * 0.07, q[1], cab.w * 0.14, len * 0.018, 6, '#20252c'); });
 
     // the rear window, the tailgate, the tail lights
-    cv.convex([[cx - ws(T.cabinEnd, 20), Y(T.cabinEnd)], [cx + ws(T.cabinEnd, 20), Y(T.cabinEnd)],
+    cv.quad([[cx - ws(T.cabinEnd, 20), Y(T.cabinEnd)], [cx + ws(T.cabinEnd, 20), Y(T.cabinEnd)],
         [cx + ws(T.rearGlassEnd, 26), Y(T.rearGlassEnd)], [cx - ws(T.rearGlassEnd, 26), Y(T.rearGlassEnd)]], '#0e141c');
     cv.line(cx - ws(T.rearGlassEnd, 30), Y(T.rearGlassEnd + 0.012), cx + ws(T.rearGlassEnd, 30), Y(T.rearGlassEnd + 0.012), 1.5, a('#ffffff', 0.08));
     [-1, 1].forEach((side) => {
         const tx = cx + side * (HW(0.965) - 4);
-        cv.convex([[tx - side * 2, Y(0.94)], [tx - side * half * 0.34, Y(0.975)], [tx - side * half * 0.34, Y(0.99)], [tx - side * 3, Y(0.975)]], '#b3141c');
+        cv.quad([[tx - side * 2, Y(0.94)], [tx - side * half * 0.34, Y(0.975)], [tx - side * half * 0.34, Y(0.99)], [tx - side * 3, Y(0.975)]], '#b3141c');
         cv.line(tx - side * 4, Y(0.95), tx - side * half * 0.3, Y(0.98), 2, '#ff4040');
     });
     // the doors' handles (small dark slots on the body's edge)
     [0.5, 0.68].forEach((t) => [-1, 1].forEach((side) => cv.roundRect(cx + side * (HW(t) - 7) - 2, Y(t), 4, 12, 2, '#14171c')));
 
-    // a light place -> the screen: x across the cabin (the doors' lights on the doors), y from the dash to the boot
-    const at = (fx, fy) => {
-        const t = T.glassEnd + 0.02 + (clamp01((fy - 0.1) / 0.8)) * (T.cabinEnd - T.glassEnd - 0.03);
-        const inner = HW(t) - door / 2;
-        return [cx - inner + fx * 2 * inner, Y(t)];
-    };
-    return { at, cabin: cab, cx, half, Y };
+    return g;
 }
 
-module.exports = { drawCar, halfAt };
+module.exports = { drawCar, drawGlow, carGeom, halfAt };
