@@ -14,8 +14,21 @@
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_instances": "SystemFunctionsInternalTasuInst1",
-      "_methods": ["sendTasuRequest"],
-      "_broadcasts": ["sendTasuResponse"]
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s",
+      "_optional": "the car locked and left: the car's own light, nothing written (without it: after 15 min not driven nor used)"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs",
+      "_optional": "driving: the car is in use (for a car that does not say its state)"
     }
   },
   "screens": [
@@ -24,7 +37,10 @@
       "kind": "canvas",
       "title": "Ambient",
       "buttons": [
-        ["BTN_SETTINGS", "Ustawienia"]
+        [
+          "BTN_SETTINGS",
+          "Ustawienia"
+        ]
       ]
     }
   ],

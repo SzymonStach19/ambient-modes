@@ -3,7 +3,8 @@ at commit 0a06fd85908dbe6139d96ba1b423d171d119ce77, Copyright (c) 2026 cauliflow
 licence as kit/, kit/LICENSE). lin.js and lights.js are unmodified. scenes.js is changed: a scene may give a zone its
 own colour (scene.pick), and two kinds are added, "blend" (one look into the next) and "cycle" (the driver's colours in
 turn). others.js follows the idea of that app's others.js (how to tell that IterioDev's Comfort tool writes the
-lights); it is written anew. No code of IterioDev's apps is used.
+lights); it is written anew. away.js takes the car-state and power-mode numbers of that repo's kit/runtime/condition.js
+and the parked-and-left rule of ambient_config's main.js (MIT). No code of IterioDev's apps is used.
 
 profiles.js takes profileOf / nameOf / guestOf from this author's eco-quest (github.com/SzymonStach19/eco-quest).
 

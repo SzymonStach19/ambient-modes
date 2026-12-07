@@ -62,6 +62,11 @@ Ten sam sposób, przetestowany na autach, ma `ambient_config` z cauliflowermossg
 Wszystko inne jest odrzucane, zanim dotrze do auta: sesje, resety, kodowania, procedury i inne zapisy. Kolor trzyma
 się 60 s i jest odświeżany. Gdy aplikacja przestaje działać, moduły same wracają do koloru auta po najwyżej 254 s.
 
+**Auto zamknięte i zostawione** (`away.js`): stan `VehicleCondition` 1–3 albo head unit idący spać przy wyłączonym
+zapłonie. Wtedy aplikacja oddaje światło autu i nic nie zapisuje, żeby sterownik nadwozia mógł zasnąć. Gdy ktoś
+wsiądzie, wraca kolor aktualnego trybu. Auto, które nie podaje stanu, uznaje się za zostawione po 15 min bez jazdy
+i bez użycia aplikacji.
+
 Ustawienia w menu BMW to tylko dwa przełączniki: **Steruj oświetleniem** i **Osobne kolory dla każdego profilu**.
 Kolory zapisuje plik `looks.json` w folderze danych aplikacji (zapis atomowy), a nie listy w menu, więc pokrętło
 iDrive się nie zawiesza.
@@ -78,6 +83,9 @@ ambient i kolory trybów albo odinstaluj go przez Store (Seats może zostać, je
   linii `lights: N found` (które listwy auto zgłosiło) i `ambient: …` (co zostało ustawione).
 - Odczyt profilu kierowcy (`personalization.SessionManager` / `UserAccount`) działa tak jak w Eco Quest. Nazwa profilu
   na aucie jest jeszcze niesprawdzona (w logu: `profiles: …`).
+- Aplikacja nie patrzy, czy ambient jest włączony w menu BMW: kolor zapisany do modułów LED może je zapalić, nawet
+  gdy w menu BMW ambient jest wyłączony. Do wyłączenia służy przełącznik **Steruj oświetleniem**. Na aucie trzeba
+  sprawdzić, jak zachowuje się BMW.
 - Liczby trybów PHEV pochodzą z tego, co dekoduje Horology Cluster. Nowe wartości trafią do logu.
 
 ## Instalacja (przez MGU Store, gdy będziesz gotów)

@@ -26,12 +26,15 @@ const { createLooks, lookFor, sceneOf, blendTo, MAX_COLORS } = require('./looks'
 const { createProfile } = require('./profiles');
 const { othersWrite } = require('./others');
 const { gate } = require('./gate');
+const { createAway } = require('./away');
 const { Lights } = require('./lights');
 const { sample } = require('./lin');
 
 const FES = 'de.bmw.infotainment.drivingexcitement.FES';
 const SESSION = 'de.bmw.infotainment.personalization.SessionManager';
 const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
+const CONDITION = 'de.bmw.infrastructure.VehicleCondition', LIFECYCLE = 'de.bmw.infotainment.lifecycle.lifecycle.Lifecycle';
+const VEHICLE2 = 'de.bmw.infotainment.vehicle.Vehicle2';
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
 mgu.run({
@@ -53,6 +56,7 @@ mgu.run({
 
             /* ---------- state ---------- */
             let mode = null, phev = false, othersOn = false;
+            const away = createAway({ idleMs: cfg.idleMs });
             const prof = createProfile();
             const ui0 = { tab: 0, edit: 'base', zone: 'all' };
             const get = (k) => settings.get(k);
@@ -80,20 +84,21 @@ mgu.run({
             });
             setTimeout(find, cfg.findAfterMs);
             // none found (the body module asleep at start): looked for again a few times
-            setInterval(guard('find again', () => { if (lights.state === 'none' && finds < cfg.findTries) find(); }), cfg.findAgainMs);
+            setInterval(guard('find again', () => { if (lights.state === 'none' && finds < cfg.findTries && !away.away()) find(); }), cfg.findAgainMs);
 
             /* ---------- putting the look on ---------- */
             let applied = null;           // what was put on last (JSON), so the same look is not written again
             function apply(blend) {
                 const set = looks.set(key()), look = lookFor(set, mode);
-                const want = get('active') === false ? 'off' : othersOn ? 'others' : JSON.stringify(look);
+                const want = get('active') === false ? 'off' : othersOn ? 'others' : away.away() ? 'away' : JSON.stringify(look);
                 if (want === applied) return;
                 const first = applied === null;
                 applied = want;
-                if (want === 'off' || want === 'others') {
+                if (want === 'off' || want === 'others' || want === 'away') {
                     lights.carOwn('zones', null);
                     lights.carColour();
-                    log.info('ambient: the car\'s own colour (' + (want === 'off' ? 'switched off in the settings' : 'another app writes the lights') + ')');
+                    log.info('ambient: the car\'s own colour (' + (want === 'off' ? 'switched off in the settings' : want === 'away' ? 'the car is left: ' + away.why()
+                        : 'another app writes the lights') + ')');
                     return;
                 }
                 const sc = sceneOf(look, Z.zoneOf);
@@ -154,6 +159,22 @@ mgu.run({
                 if (s.proxy) ctx.signals.on(s.proxy, 'currentUserOnChange', onProfile, log).catch((e) => log.warn('profiles: currentUserOnChange: ' + e));
             }), (e) => log.warn('profiles: ' + e));
 
+            /* ---------- the car parked and left: the light back to the car, nothing written (away.js) ---------- */
+            const awayChanged = (why) => { log.info('vehicle state: ' + why + ' -> ' + (away.away() ? 'left (' + away.why() + ')' : 'in use')); apply(false); changed(); };
+            ctx.signals.watch(CONDITION, '1', {
+                VehicleCondition: guard('condition', (v) => { if (away.condition(v)) awayChanged('state ' + away.state()); }),
+                vehicleConditionNoCrc: guard('condition', (v) => { if (away.condition(v)) awayChanged('state ' + away.state()); }),
+            }, log).then(guard('condition watch', (s) => { if (s.error) log.warn('vehicle state: ' + s.error); }), (e) => log.warn('vehicle state: ' + e));
+            ctx.signals.watch(LIFECYCLE, 'Front', { powerStateDetailed: guard('power', (v) => { if (away.power(v)) awayChanged('head unit ' + JSON.stringify(v)); }) }, log)
+                .then(guard('power watch', (s) => { if (s.error) log.warn('power mode: ' + s.error); }), (e) => log.warn('power mode: ' + e));
+            // driven (a car that never says its state: moving or the app used is "in use")
+            ctx.signals.watch(VEHICLE2, '1', { statusCarSpeed2: guard('speed', (v) => {
+                const k = v && v.speedVehicleCentreOfGravity;
+                if (typeof k === 'number' && k !== 65535 && k * 0.015625 > 1 && k * 0.015625 < 400 && away.active()) awayChanged('driving');
+            }) }, log).then(guard('speed watch', (s) => { if (s.error) log.warn('speed: ' + s.error); }), (e) => log.warn('speed: ' + e));
+            setInterval(guard('idle', () => { if (away.tick()) awayChanged('not driven nor used for ' + cfg.idleMs / 60000 + ' min'); }), 30000);
+            const used = () => { if (away.active()) awayChanged('the app used'); };
+
             /* ---------- another ambient app ---------- */
             setInterval(guard('others', () => {
                 const on = othersWrite();
@@ -172,6 +193,7 @@ mgu.run({
                 return s.modes[ui0.edit];
             };
             const edit = (name, fn) => guard(name, (v) => {
+                used();
                 looks.update(key(), (s) => fn(edited(s), v));
                 apply(false); changed();
             });
@@ -237,6 +259,7 @@ mgu.run({
                 let notice = null;
                 if (othersOn) notice = { text: 'Ambient Light (IterioDev) też steruje światłami: wyłącz w nim ambient albo go odinstaluj', color: 'bad' };
                 else if (get('active') === false) notice = { text: 'Sterowanie światłem wyłączone w Ustawieniach: świeci kolor auta' };
+                else if (away.away()) notice = { text: 'Auto zamknięte / uśpione: świeci kolor auta' };
                 else if (lights.state === 'none') notice = { text: 'Moduły świateł nie odpowiadają (auto uśpione?): spróbuję ponownie' };
                 const names = looks.names().map((n) => { const s = looks.set(n.key); return { key: n.key, name: n.name, color: s.base.color }; });
                 return {
@@ -265,7 +288,7 @@ mgu.run({
                 const set = looks.set(key()), lk = ui0.edit === 'base' ? set.base : set.modes[ui0.edit] || set.base;
                 if (lk.anim === 'cycle' && Date.now() - lastDraw >= cfg.previewMs) changed();
             }), 100);
-            ui.onVisible(guard('visible', (name, on) => { if (name === 'MAIN' && on) changed(); }));
+            ui.onVisible(guard('visible', (name, on) => { if (name === 'MAIN' && on) { used(); changed(); } }));
             if (ctx.onTab) ctx.onTab(guard('tab', (i) => { ui0.tab = Math.max(0, Math.min(P.TABS.length - 1, i | 0)); changed(); }));
             if (ctx.onLayout) ctx.onLayout(guard('layout', changed));
             if (ui.onFocus) ui.onFocus(guard('focus', (name, on) => { if (name === 'MAIN' && on) changed(); }));

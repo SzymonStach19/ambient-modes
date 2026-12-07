@@ -78,6 +78,7 @@ async function boot(opts) {
 const FES = 'de.bmw.infotainment.drivingexcitement.FES';
 const SESSION = 'de.bmw.infotainment.personalization.SessionManager';
 const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
+const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
 const last = (car, bus) => car.writes.filter((w) => w.bus === bus && w.on === 1).pop();
 /** The light's colour, within what lights.js counts as the same (a blend may end 1-2 short of it: not written again). */
 const near = (got, want, what) => assert.ok(got.every((x, i) => Math.abs(x - want[i]) < 3), (what || '') + ' ' + got + ' is not ' + want);
@@ -167,5 +168,23 @@ module.exports = [
         await wait(200);
         assert.strictEqual(h.car.writes.filter((w) => w.on === 1).length, n);
         assert.ok(h.model().notice);
+    }],
+    ['locked and left: every bus given back and nothing written; unlocked: the colour back', async () => {
+        const h = await boot();
+        near(last(h.car, 1).rgb, [0, 70, 254]);
+        h.send(CONDITION, '1', 'VehicleCondition', { statusConditionVehicle: 'PARKEN_BN_NIO' });
+        await wait(150);
+        assert.ok(h.car.writes.some((w) => w.bus === 0 && w.nad === 0 && w.on === 0));
+        assert.ok(h.car.writes.some((w) => w.bus === 1 && w.nad === 0 && w.on === 0));
+        const n = h.car.writes.filter((w) => w.on === 1).length;
+        // a mode change while away writes nothing either
+        h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', 23);
+        await wait(300);
+        assert.strictEqual(h.car.writes.filter((w) => w.on === 1).length, n);
+        assert.ok(h.model().notice);
+        // someone gets in: the colour of the mode the car is in comes back
+        h.send(CONDITION, '1', 'vehicleConditionNoCrc', { statusConditionVehicle: 'WOHNEN' });
+        await wait(200);
+        near(last(h.car, 1).rgb, [254, 0, 0]);
     }],
 ];

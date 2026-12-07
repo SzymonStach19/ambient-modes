@@ -10,5 +10,6 @@ module.exports = {
     readFailsForBlind: 2,         // starts in a row whose light reads hung: the write test first (lights.js writeFirst)
     othersCheckMs: 10000,         // IterioDev's Comfort tool looked for this often
     previewMs: 250,               // Przenikanie moving on the cabin picture: a frame this often (screen open only)
+    idleMs: 15 * 60000,           // a car that never says its state: not driven nor the app used this long = parked and left
     statusLogMs: 5 * 60000,       // a status line in the log
 };
