@@ -93,8 +93,8 @@ function stepper(cv, x, y, label, value, minus, plus, key, signs) {
     return 2 * b + 150;
 }
 
-/* ---------- the car from above, its lights, the zones ---------- */
-const CAR = { x: 76, y: TOP + 16, w: 230, h: 438 };
+/* ---------- the cabin from above, its lights, the zones ---------- */
+const CAR = { x: 64, y: TOP + 14, w: 252, h: 444 };
 const LEGEND = { x: 352, y: TOP + 40, w: 188 };
 function cabin(cv, m) {
     const zone = m.cabinZone, look = m.cabinLook || m.look;
@@ -103,8 +103,8 @@ function cabin(cv, m) {
     const wash = look && (look.anim === 'cycle' && look.colors && look.colors.length >= 2 ? colorAt(look, { name: '', y: 0 }, Z.zoneOf, m.t) : look.color);
     // the car never changes: recorded once as a layer (the GPU renderer keeps it as a texture), a software canvas
     // (the PC preview) draws it
-    const PAD = 40, local = { x: PAD, y: 8, w: CAR.w, h: CAR.h };
-    if (cv.recording) cv.blit(G.layer('szs_ambient_car', CAR.w + 2 * PAD, CAR.h + 16, (r) => drawCar(r, local)), CAR.x - PAD, CAR.y - 8);
+    const PAD = 8, local = { x: PAD, y: PAD, w: CAR.w, h: CAR.h };
+    if (cv.recording) cv.blit(G.layer('szs_ambient_cabin', CAR.w + 2 * PAD, CAR.h + 2 * PAD, (r) => drawCar(r, local)), CAR.x - PAD, CAR.y - PAD);
     else drawCar(cv, CAR);
     const car = carGeom(CAR);
     drawGlow(cv, car, wash && wash !== 'car' ? wash : null);

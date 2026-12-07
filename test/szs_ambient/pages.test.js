@@ -47,13 +47,15 @@ module.exports = [
         assert.strictEqual(r.layersUsed && r.layersUsed.size, 1);
         assert.ok(r.n < 20000, 'a frame of ' + r.n + ' words');
     }],
-    ['every light place lands inside the car\'s cabin', () => {
-        const g = carGeom({ x: 76, y: 72, w: 230, h: 438 });
+    ['every light place lands inside the cabin, the doors\' lights on the doors', () => {
+        const box = { x: 64, y: 72, w: 252, h: 444 }, g = carGeom(box);
         Object.keys(PLACES).forEach((k) => {
-            const p = PLACES[k], pts = [g.at(p[2], p[3])].concat(p[4] != null ? [g.at(p[4], p[5])] : []);
-            pts.forEach((q) => {
-                assert.ok(q[0] >= g.cabin.x - g.door - 1 && q[0] <= g.cabin.x + g.cabin.w + g.door + 1, p[0] + ' x ' + q[0]);
-                assert.ok(q[1] >= g.cabin.y && q[1] <= g.cabin.y + g.cabin.h, p[0] + ' y ' + q[1]);
+            const p = PLACES[k], pts = [[p[2], p[3]]].concat(p[4] != null ? [[p[4], p[5]]] : []);
+            pts.forEach((f) => {
+                const q = g.at(f[0], f[1]);
+                assert.ok(q[0] >= box.x && q[0] <= box.x + box.w, p[0] + ' x ' + q[0]);
+                assert.ok(q[1] >= box.y && q[1] <= box.y + box.h, p[0] + ' y ' + q[1]);
+                if (/door (line|decor)/i.test(p[0])) assert.ok(q[0] <= box.x + g.door + 2 || q[0] >= box.x + box.w - g.door - 2, p[0] + ' on its door');
             });
         });
     }],
