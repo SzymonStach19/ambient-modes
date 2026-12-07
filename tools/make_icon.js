@@ -16,17 +16,13 @@ for (let y = 0; y < TW; y++) {
 }
 cv.strokeRoundRect(T + 0.5, T + 0.5, TW - 1, TW - 1, RAD, 1.2, '#ffffff1c');
 
-// the ring: every hue round it (canvas arcs: degrees clockwise from 12 o'clock), glowing out and in
-const cx = 70, cy = 70, r = 34, n = 72;
-[[13, 0.06], [9, 0.12], [6, 0.25], [4, 0.6], [2.6, 1]].forEach((g) => {
-    for (let i = 0; i < n; i++) {
-        const a0 = i * 360 / n, c = S.hsv((a0 + 330) % 360, 0.95, 1);
-        cv.arc(cx, cy, r - g[0], r + g[0], a0, a0 + 360 / n + (g[1] >= 0.6 ? 0.8 : 0), hx(c, g[1]));
-    }
+// the ring: every hue round it (canvas arcs: degrees clockwise from 12 o'clock): a solid band of one width all round
+// (so no colour looks thinner), a soft glow the same on every side, a thin light line along the band's middle
+const cx = 70, cy = 70, r = 34, n = 90, step = 360 / n;
+const hueAt = (i) => S.hsv((i * step + 330) % 360, 0.9, 1);
+[[14, 0.05], [10, 0.08], [7, 0.12]].forEach((g) => {
+    for (let i = 0; i < n; i++) cv.arc(cx, cy, r - g[0], r + g[0], i * step, (i + 1) * step, hx(hueAt(i), g[1]));
 });
-// its white-hot core
-for (let i = 0; i < n; i++) {
-    const a0 = i * 360 / n, c = S.mix(S.hsv((a0 + 330) % 360, 0.95, 1), [255, 255, 255], 0.6);
-    cv.arc(cx, cy, r - 0.8, r + 0.8, a0, a0 + 360 / n + 0.8, hx(c, 0.95));
-}
+for (let i = 0; i < n; i++) cv.arc(cx, cy, r - 4.5, r + 4.5, i * step, (i + 1) * step + 0.6, S.hex(hueAt(i)));
+for (let i = 0; i < n; i++) cv.arc(cx, cy, r - 1, r + 1, i * step, (i + 1) * step + 0.6, hx(S.mix(hueAt(i), [255, 255, 255], 0.65), 0.9));
 fs.writeFileSync(process.argv[2], cv.png());
