@@ -43,7 +43,8 @@ const hexOf = (rgb) => '#' + rgb.map(hex2).join('');
 const alpha = (hex, a) => hex + hex2(a * 255);
 /** What a colour looks like on the screen at its brightness (never quite black, so a dim light still shows). */
 const shown = (c) => { const k = 0.25 + 0.75 * clamp(c.bright, 0, 100) / 100; return hexOf(c.rgb.map((x) => x * k)); };
-const text = (cv, s, x, y, size, c, align, font) => cv.text(String(s), x, y, size, c, { align: align || 'left', font: font || 'label' });
+// small bold captions: the font's space is narrow, so a word gap is two spaces
+const text = (cv, s, x, y, size, c, align, font) => cv.text(size <= 13 && font === 'bold' ? String(s).replace(/ /g, '  ') : String(s), x, y, size, c, { align: align || 'left', font: font || 'label' });
 const same = (a, b) => !!a && !!b && a.rgb.every((x, i) => Math.abs(x - b[i]) < 4);
 const isLight = (zone) => typeof zone === 'string' && zone.indexOf('light:') === 0;
 
@@ -65,8 +66,9 @@ function tile(cv, x, y, w, h, on, draw, run, key, o) {
     const opt = o || {};
     cv.roundRect(x, y, w, h, 16, on ? alpha(C.sel, 0.25) : C.raised);
     if (on) cv.strokeRoundRect(x, y, w, h, 16, 2.5, C.sel);
-    const s = Math.min(w, h) * (opt.k || 0.7);
-    draw(x + (w - s) / 2, y + (h - s) / 2, s, opt.off ? C.dim : on ? '#ffffff' : C.text);
+    const lb = opt.label ? 15 : 0, s = Math.min(w, h - lb) * (opt.k || 0.7);
+    draw(x + (w - s) / 2, y + (h - lb - s) / 2 + (lb ? 3 : 0), s, opt.off ? C.dim : on ? '#ffffff' : C.text);
+    if (lb) text(cv, opt.label, x + w / 2, y + h - 6, 11, opt.off ? C.dim : on ? '#ffffff' : C.sub, 'center', 'bold');
     if (run && !opt.off && cv.target) cv.target(x, y, w, h, run, key, 16);
 }
 /** A glowing swatch ('car': a ring: the car's own colour). */
@@ -103,15 +105,17 @@ function modeSwitch(cv, x, y, w, h, m) {
     cv.roundRect(x, y, w, h, h / 2, C.card);
     cv.strokeRoundRect(x, y, w, h, h / 2, 2, C.line);
     cv.roundRect(x + (on ? half : 0) + 4, y + 4, half - 8, h - 8, (h - 8) / 2, C.sel);
-    const ic = Math.min(h * 0.5, 40), iy = y + 8;
+    const ic = Math.min(h * 0.42, 34), iy = y + 5;
     I.one(cv, x + half / 2 - ic / 2, iy, ic, on ? C.sub : '#ffffff');
     I.modes(cv, x + half + half / 2 - ic / 2, iy, ic, on ? '#ffffff' : C.sub);
-    const by = y + h - 18, bw = half * 0.5;
+    text(cv, 'ONE LOOK', x + half / 2, y + h - 21, 12, on ? C.sub : '#ffffff', 'center', 'bold');
+    text(cv, 'BY DRIVE MODE', x + half + half / 2, y + h - 21, 12, on ? '#ffffff' : C.sub, 'center', 'bold');
+    const by = y + h - 13, bw = half * 0.5;
     const c0 = set.base.color ? shown(set.base.color) : C.dim;
-    cv.roundRect(x + half / 2 - bw / 2, by, bw, 7, 3, c0);
+    cv.roundRect(x + half / 2 - bw / 2, by, bw, 6, 3, c0);
     ['sportplus', 'base', 'electric'].forEach((k, i) => {
         const lk = k === 'base' ? set.base : set.modes[k] || set.base, c = lk.color ? shown(lk.color) : C.dim;
-        cv.roundRect(x + half + half / 2 - bw / 2 + i * (bw / 3), by, bw / 3 - 4, 7, 3, c);
+        cv.roundRect(x + half + half / 2 - bw / 2 + i * (bw / 3), by, bw / 3 - 4, 6, 3, c);
     });
     if (cv.target) {
         cv.target(x, y, half, h, () => m.act.modesOn(false), 'modesOn:0', h / 2);
@@ -119,10 +123,14 @@ function modeSwitch(cv, x, y, w, h, m) {
     }
 }
 
+/** Short English captions under the pictures. */
+const ZONE_LABEL = { all: 'WHOLE CABIN', dash: 'DASH', front: 'FRONT DOORS', rear: 'REAR DOORS', console: 'CONSOLE', footwell: 'FOOTWELL', roof: 'ROOF / OTHER' };
+const SPEED_LABEL = { 1: 'SLOW', 2: 'MEDIUM', 3: 'FAST' };
+
 /* ---------- the rail ---------- */
-const VIEWS = [['look', I.bulb], ['presets', I.bookmark], ['profile', I.person]];
+const VIEWS = [['look', I.bulb, 'LIGHT'], ['presets', I.bookmark, 'SAVED'], ['profile', I.person, 'DRIVER']];
 function rail(cv, m) {
-    VIEWS.forEach((v, i) => tile(cv, 16, TOP + 18 + i * 92, 76, 80, m.view === v[0], (x, y, s, c) => v[1](cv, x, y, s, c), () => m.act.view(v[0]), 'view:' + v[0], { k: 0.62 }));
+    VIEWS.forEach((v, i) => tile(cv, 16, TOP + 18 + i * 92, 76, 80, m.view === v[0], (x, y, s, c) => v[1](cv, x, y, s, c), () => m.act.view(v[0]), 'view:' + v[0], { k: 0.62, label: v[2] }));
     cv.fillRect(106, TOP + 16, 1, H - TOP - 32, C.line);
 }
 
@@ -140,7 +148,10 @@ function lookPage(cv, m) {
             const x = mx + i * (cw + 8), on = m.edit === k, lk = k === 'base' ? set.base : set.modes[k] || set.base;
             cv.roundRect(x, ya, cw, 66, 14, on ? alpha(C.sel, 0.25) : C.raised);
             if (on) cv.strokeRoundRect(x, ya, cw, 66, 14, 2.5, C.sel);
-            if (k === 'base') I.home(cv, x + cw / 2 - 17, ya + 4, 34, on ? '#ffffff' : C.text);
+            if (k === 'base') {
+                I.home(cv, x + cw / 2 - 13, ya + 3, 26, on ? '#ffffff' : C.text);
+                text(cv, 'EVERYDAY', x + cw / 2, ya + 40, 11, on ? '#ffffff' : C.sub, 'center', 'bold');
+            }
             else text(cv, D.NAMES[k].toUpperCase().replace('INDIVIDUAL', 'IND.'), x + cw / 2, ya + 28, 16, on ? '#ffffff' : C.text, 'center', 'bold');
             strip(cv, x + 14, ya + 46, cw - 28, 8, lk, REP.dash, t);
             if (k !== 'base' && !set.modes[k]) I.link(cv, x + cw - 30, ya + 4, 24, C.sub);
@@ -150,7 +161,8 @@ function lookPage(cv, m) {
     } else {
         cv.roundRect(mx, ya, RIGHT - mx, 66, 14, C.raised);
         I.home(cv, mx + 14, ya + 14, 38, C.text);
-        strip(cv, mx + 70, ya + 26, RIGHT - mx - 94, 14, set.base, REP.dash, t);
+        text(cv, 'ALWAYS', mx + 70, ya + 22, 12, C.sub, 'left', 'bold');
+        strip(cv, mx + 70, ya + 32, RIGHT - mx - 94, 14, set.base, REP.dash, t);
     }
     const look = m.look;
 
@@ -161,19 +173,20 @@ function lookPage(cv, m) {
         const x = X0 + i * (zw + 10), on = m.list === z && !one, near = m.list === z && one;
         cv.roundRect(x, yb, zw, 96, 16, on ? alpha(C.sel, 0.25) : near ? alpha(C.sel, 0.1) : C.raised);
         if (on || near) cv.strokeRoundRect(x, yb, zw, 96, 16, on ? 2.5 : 1.5, on ? C.sel : alpha(C.sel, 0.5));
-        I.cabin(cv, x + zw / 2 - 26, yb + 8, 52, 80, (zz) => (z === 'all' || zz === z ? zoneHex(look, zz, t) : null));
+        I.cabin(cv, x + zw / 2 - 23, yb + 6, 46, 70, (zz) => (z === 'all' || zz === z ? zoneHex(look, zz, t) : null));
         const n = z === 'all' ? lights.length : Z.lightsIn(lights, z).length;
-        text(cv, n, x + zw - 14, yb + 86, 13, n ? C.sub : C.dim, 'right', 'bold');
+        text(cv, n, x + zw - 14, yb + 89, 13, n ? C.sub : C.dim, 'right', 'bold');
+        text(cv, ZONE_LABEL[z], x + 14, yb + 89, 11, on ? '#ffffff' : C.sub, 'left', 'bold');
         if (cv.target) cv.target(x, yb, zw, 96, () => a.zone(z), 'zone:' + z, 16);
     });
     const yc = TOP + 202;
-    [['all', I.both], ['upper', I.line], ['lower', I.glow]].forEach((p, i) => {
-        tile(cv, X0 + i * 70, yc, 62, 44, !one && m.part === p[0], (x, y, s, c) => p[1](cv, x, y, s, c), () => a.part(p[0]), 'part:' + p[0], { k: 0.9, off: one });
+    [['all', I.both, 'ALL'], ['upper', I.line, 'LINES'], ['lower', I.glow, 'GLOW']].forEach((p, i) => {
+        tile(cv, X0 + i * 70, yc, 62, 50, !one && m.part === p[0], (x, y, s, c) => p[1](cv, x, y, s, c), () => a.part(p[0]), 'part:' + p[0], { k: 0.9, off: one, label: p[2] });
     });
     // the lights of the zone, numbered, in their colours (the sample's are not the car's: shown, not picked)
     const ls = m.list === 'all' ? lights : Z.lightsIn(lights, m.list), dx = X0 + 230, room = Math.floor((RIGHT - 64 - dx) / 38);
     ls.slice(0, room).forEach((l, i) => {
-        const x = dx + i * 38 + 17, y = yc + 22, id = L.lightId(l), sel = one && m.zone === 'light:' + id;
+        const x = dx + i * 38 + 17, y = yc + 25, id = L.lightId(l), sel = one && m.zone === 'light:' + id;
         const c = colorAt(look, l, t);
         if (sel) cv.circle(x, y, 19, '#ffffff');
         swatch(cv, x, y, 14, c);
@@ -181,23 +194,24 @@ function lookPage(cv, m) {
         if (m.lightsFrom !== 'sample' && id && cv.target) cv.target(x - 17, y - 20, 34, 40, () => a.light(id), 'light:' + id, 17);
     });
     // its own taken away: back to what the rest of the cabin shows
-    if (m.own && (m.zone !== 'all' || m.part !== 'all')) tile(cv, RIGHT - 52, yc, 52, 44, false, (x, y, s, c) => I.undo(cv, x, y, s, c), a.zoneReset, 'zoneReset', { k: 0.85 });
+    if (m.own && (m.zone !== 'all' || m.part !== 'all')) tile(cv, RIGHT - 52, yc, 52, 50, false, (x, y, s, c) => I.undo(cv, x, y, s, c), a.zoneReset, 'zoneReset', { k: 0.85, label: 'RESET' });
 
     // 3. the effect, its speed, the car's own colour; the brightness
     const yd = TOP + 260, p = m.paint, anim = p === 'car' ? null : p.anim;
     const cyc = p !== 'car' && p.colors && p.colors.length >= 2 ? p.colors.slice(0, 3).map(shown) : null;
-    [['solid', I.solid], ['breathing', I.breathe], ['cycle', I.cycle]].forEach((e, i) => {
-        tile(cv, X0 + i * 86, yd, 78, 56, anim === e[0], (x, y, s, c) => e[1](cv, x, y, s, c, e[0] === 'cycle' ? cyc : null), () => a.anim(e[0]), 'anim:' + e[0], { k: 0.82 });
+    [['solid', I.solid, 'SOLID'], ['breathing', I.breathe, 'BREATHE'], ['cycle', I.cycle, 'CYCLE']].forEach((e, i) => {
+        tile(cv, X0 + i * 86, yd, 78, 56, anim === e[0], (x, y, s, c) => e[1](cv, x, y, s, c, e[0] === 'cycle' ? cyc : null), () => a.anim(e[0]), 'anim:' + e[0], { k: 0.82, label: e[2] });
     });
     let x = X0 + 3 * 86 + 18;
     if (anim && anim !== 'solid') {
-        [1, 2, 3].forEach((sp) => { tile(cv, x, yd, 64, 56, p.speed === sp, (xx, y, s, c) => I.chevrons(cv, xx, y, s, c, sp), () => a.speed(sp), 'speed:' + sp, { k: 0.8 }); x += 72; });
+        [1, 2, 3].forEach((sp) => { tile(cv, x, yd, 64, 56, p.speed === sp, (xx, y, s, c) => I.chevrons(cv, xx, y, s, c, sp), () => a.speed(sp), 'speed:' + sp, { k: 0.8, label: SPEED_LABEL[sp] }); x += 72; });
         x += 18;
     }
-    tile(cv, x, yd, 78, 56, p === 'car', (xx, y, s, c) => I.car(cv, xx, y, s, c), a.carColor, 'car', { k: 0.82 });
+    tile(cv, x, yd, 78, 56, p === 'car', (xx, y, s, c) => I.car(cv, xx, y, s, c), a.carColor, 'car', { k: 0.82, label: 'BMW COLOR' });
     // brightness: ten steps between a small and a big sun
     const bw = 34, bx = RIGHT - 10 * (bw + 4) - 44, lvl = p === 'car' ? 0 : Math.round(p.bright / 10);
     I.sunSmall(cv, bx - 48, yd + 8, 40, p === 'car' ? C.dim : C.sub);
+    text(cv, 'BRIGHTNESS', bx, yd + 12, 11, p === 'car' ? C.dim : C.sub, 'left', 'bold');
     for (let i = 1; i <= 10; i++) {
         const sx = bx + (i - 1) * (bw + 4), on = i <= lvl, hgt = 18 + i * 3.4;
         cv.roundRect(sx, yd + 56 - hgt, bw, hgt, 6, on ? (p !== 'car' ? shown({ rgb: p.rgb, bright: 100 }) : C.dim) : C.raised);
@@ -244,6 +258,7 @@ function presetsPage(cv, m) {
             cv.strokeRoundRect(x + 8, y + 8, cw - 16, ch - 16, 16, 2, full ? C.dim : alpha(C.sel, 0.6));
             I.bookmark(cv, x + cw / 2 - 52, y + ch / 2 - 30, 60, full ? C.dim : C.sel);
             I.plus(cv, x + cw / 2 + 4, y + ch / 2 - 22, 44, full ? C.dim : C.sel);
+            text(cv, full ? 'FULL' : 'SAVE THIS LOOK', x + cw / 2, y + ch - 28, 13, full ? C.dim : C.sel, 'center', 'bold');
             if (!full && cv.target) cv.target(x, y, cw, ch, a.presetSave, 'presetSave', 20);
             return;
         }
@@ -268,8 +283,8 @@ function profilePage(cv, m) {
     text(cv, p ? (p.name || p.id) : '-', X0 + 140, TOP + 100, 30, C.text, 'left', 'bold');
     swatch(cv, X0 + 160, TOP + 134, 12, m.set.base.color || 'car');
     // one set for everybody, or one for each driver
-    tile(cv, X0 + 450, TOP + 18, 150, 150, !m.perProfile, (x, y, s, c) => I.people(cv, x, y, s, c), () => { if (m.perProfile) a.perProfile(); }, 'per:0', { k: 0.6 });
-    tile(cv, X0 + 612, TOP + 18, 150, 150, m.perProfile, (x, y, s, c) => I.person(cv, x, y, s, c), () => { if (!m.perProfile) a.perProfile(); }, 'per:1', { k: 0.6 });
+    tile(cv, X0 + 450, TOP + 18, 150, 150, !m.perProfile, (x, y, s, c) => I.people(cv, x, y, s, c), () => { if (m.perProfile) a.perProfile(); }, 'per:0', { k: 0.6, label: 'SAME FOR ALL' });
+    tile(cv, X0 + 612, TOP + 18, 150, 150, m.perProfile, (x, y, s, c) => I.person(cv, x, y, s, c), () => { if (!m.perProfile) a.perProfile(); }, 'per:1', { k: 0.6, label: 'EACH DRIVER' });
     // this driver's colours: one look always, or by driving mode
     modeSwitch(cv, X0 + 790, TOP + 60, 300, 72, m);
     // the drivers with colours of their own
@@ -283,7 +298,7 @@ function profilePage(cv, m) {
     });
     // back to the start colours: twice
     const arm = isArmed('reset');
-    tile(cv, RIGHT - 120, H - 140, 120, 100, arm, (x, y, s, c) => (arm ? I.check : I.trash)(cv, x, y, s, arm ? '#ffffff' : C.sub), twoTap(m, 'reset', a.reset), 'reset', { k: 0.6 });
+    tile(cv, RIGHT - 120, H - 140, 120, 100, arm, (x, y, s, c) => (arm ? I.check : I.trash)(cv, x, y, s, arm ? '#ffffff' : C.sub), twoTap(m, 'reset', a.reset), 'reset', { k: 0.6, label: arm ? 'TAP AGAIN' : 'START OVER' });
     if (arm) cv.strokeRoundRect(RIGHT - 120, H - 140, 120, 100, 16, 3, C.bad);
 }
 
