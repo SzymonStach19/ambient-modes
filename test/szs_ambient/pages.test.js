@@ -1,67 +1,89 @@
 'use strict';
-/* The screen on both surfaces the car uses: the GPU renderer's recorder (with the car as a cached layer) and the
- * software canvas. A drawing call the recorder doesn't have would throw here, not in the car. */
+/* The screen on both surfaces the car uses: the GPU renderer's recorder and the software canvas. A drawing call the
+ * recorder doesn't have would throw here, not in the car; a letter the font doesn't have shows as '?' in the car. */
 const assert = require('assert');
 const path = require('path');
 const R = require('../../tools/kitpath');
 const { Recorder, play } = require(path.join(R, 'kit', 'runtime', 'record'));
 const { Canvas } = require(path.join(R, 'kit', 'runtime', 'canvas'));
+const fonts = require(path.join(R, 'kit', 'runtime', 'fonts'));
 const P = require(path.join(R, 'apps', 'szs_ambient', 'pages'));
 const L = require(path.join(R, 'apps', 'szs_ambient', 'looks'));
 const D = require(path.join(R, 'apps', 'szs_ambient', 'drive'));
+const Z = require(path.join(R, 'apps', 'szs_ambient', 'zones'));
 const { sample, PLACES } = require(path.join(R, 'apps', 'szs_ambient', 'lin'));
 
-function model(look, extra) {
+const RED = { rgb: [255, 0, 0], bright: 100 }, YEL = { rgb: [255, 255, 0], bright: 100 };
+function model(extra) {
     const set = L.defaultSet();
-    set.modes.sportplus = { color: { rgb: [255, 0, 0], bright: 100 }, zones: { dash: 'car' }, anim: 'cycle', speed: 2,
-        colors: [{ rgb: [255, 0, 0], bright: 100 }, { rgb: [255, 230, 0], bright: 100 }] };
-    const lk = look || set.base;
-    return Object.assign({ act: new Proxy({}, { get: () => () => {} }), set, mode: 'sportplus', modes: D.KIND_MODES.phev, lights: sample(),
-        lightsFrom: 'sample', profile: { id: 'a', name: 'Szymon', guest: false }, perProfile: true, key: 'a', names: [{ key: 'a', name: 'Szymon', color: null }],
-        t: 1234, edit: 'base', zone: 'all', look: lk, picking: lk.color, hue: 200, cabinLook: lk, cabinZone: 'all', cabinPick: true,
-        notice: { text: 'test' }, part: 'all', tab: 0, own: false, cabinPart: 'all', badge: { text: 'SPORT+', color: '#4d9fff' } }, extra || {});
+    set.modes.sportplus = { color: RED, zones: { dash: 'car' }, lights: {}, anim: 'cycle', speed: 2, colors: [RED, YEL] };
+    set.base.zones.front = { rgb: [255, 0, 0], bright: 100, anim: 'cycle', colors: [RED, YEL], speed: 3 };
+    set.presets = [{ name: 'Zestaw 1', look: set.modes.sportplus }];
+    const m = Object.assign({ act: new Proxy({}, { get: () => () => {} }), set, mode: 'sportplus', modes: D.KIND_MODES.phev, lights: sample(),
+        lightsFrom: 'car', profile: { id: 'a', name: 'Szymon', guest: false }, perProfile: true, key: 'a', names: [{ key: 'a', name: 'Szymon', color: null }],
+        t: 1234, view: 'look', edit: 'base', zone: 'all', part: 'all', list: 'all', page: 0, own: true, look: set.base,
+        notice: { text: 'test' }, badge: { text: 'SPORT+', color: '#4d9fff' } }, extra || {});
+    if (!m.paint) m.paint = L.cabinPaint(m.look);
+    return m;
 }
+const keysOf = (r) => r.targets.map((t) => t.key).join(' ');
 
 module.exports = [
-    ['every tab draws on the GPU recorder and plays back', () => {
-        const set = L.defaultSet();
-        [0, 1, 2, 3].forEach((tab) => {
+    ['every page draws on the GPU recorder and plays back on the canvas', () => {
+        const ms = [model(), model({ view: 'presets' }), model({ view: 'profile' }),
+            model({ zone: 'front', list: 'front' }), model({ zone: 'light:1.8', list: 'front' }),
+            model({ edit: 'sportplus' }), model({ set: Object.assign(L.defaultSet(), { modesOn: false }) }), model({ paint: 'car' })];
+        ms[3].paint = L.slotPaint(ms[3].look, ms[3].look.zones.front);
+        ms[5].look = ms[5].set.modes.sportplus; ms[5].paint = L.cabinPaint(ms[5].look);
+        ms.forEach((m, i) => {
             const r = new Recorder(1600, 520);
-            P.draw(tab, r, { accent: '#4d9fff', text: '#ffffff' }, model(null));
-            assert.ok(r.n > 100, 'tab ' + tab + ' recorded ' + r.n + ' words');
-            assert.ok(r.targets.length > 3, 'tab ' + tab + ' has buttons');
-            const cv = new Canvas(1600, 520);
-            play(r.words(), cv);
+            P.draw(0, r, { accent: '#4d9fff', text: '#ffffff' }, m);
+            assert.ok(r.n > 100, 'page ' + i + ' recorded ' + r.n + ' words');
+            assert.ok(r.n < 30000, 'page ' + i + ': a frame of ' + r.n + ' words');
+            assert.ok(r.targets.length > 3, 'page ' + i + ' has buttons');
+            play(r.words(), new Canvas(1600, 520));
+            P.draw(0, new Canvas(1600, 520), { accent: '#4d9fff' }, m);
         });
-        // Przenikanie, a zone chosen, a mode being edited
-        const m = model(null, { edit: 'sportplus', zone: 'footwell', cabinZone: 'footwell' });
-        m.look = m.set.modes.sportplus; m.cabinLook = m.look;
-        P.draw(0, new Recorder(1600, 520), { accent: '#4d9fff' }, m);
-        P.draw(0, new Canvas(1600, 520), { accent: '#4d9fff' }, m);
-        assert.ok(set);
     }],
-    ['a frame stays small; the zones and the lights of the chosen zone are buttons', () => {
+    ['the buttons, in the order the page reads (the knob goes that way)', () => {
         const r = new Recorder(1600, 520);
-        P.draw(0, r, { accent: '#4d9fff' }, model(null, { zone: 'front', cabinZone: 'front', lightsFrom: 'car' }));
-        assert.ok(r.n < 20000, 'a frame of ' + r.n + ' words');
-        const keys = r.targets.map((t) => t.key).join(' ');
-        ['zl:all', 'zl:roof', 'part:lower'].forEach((k) => assert.ok(keys.indexOf(k) >= 0, k + ' in ' + keys));
-        assert.ok(/light:\d\.\d/.test(keys), 'a light row: ' + keys);
-        // the sample's lights are not the car's; a cycle colours the whole cabin: no picking then
+        P.draw(0, r, { accent: '#4d9fff' }, model({ zone: 'front', list: 'front', paint: { rgb: [255, 0, 0], bright: 100, anim: 'cycle', colors: [RED, YEL], speed: 3 } }));
+        const keys = keysOf(r), at = (k) => keys.indexOf(k);
+        ['view:look', 'modesOn:0', 'edit:base', 'edit:sportplus', 'zone:all', 'zone:roof', 'part:lower', 'light:', 'zoneReset', 'anim:cycle', 'speed:3', 'car', 'bright:10', 'sw:0', 'sw:31', 'clear']
+            .reduce((prev, k) => { assert.ok(at(k) > prev, k + ' after the one before it: ' + keys); return at(k); }, -1);
+        // the sample's lights are not the car's: shown, not picked
         const r2 = new Recorder(1600, 520);
-        P.draw(0, r2, { accent: '#4d9fff' }, model(null, { zone: 'front', cabinZone: 'front' }));
-        assert.ok(!/light:/.test(r2.targets.map((t) => t.key).join(' ')));
-        const m3 = model(null, { edit: 'sportplus' }); m3.look = m3.set.modes.sportplus; m3.cabinLook = m3.look; m3.lightsFrom = 'car';
+        P.draw(0, r2, { accent: '#4d9fff' }, model({ lightsFrom: 'sample' }));
+        assert.ok(!/light:/.test(keysOf(r2)));
+        // a look by driving mode off: no mode to pick
         const r3 = new Recorder(1600, 520);
-        P.draw(0, r3, { accent: '#4d9fff' }, m3);
-        assert.ok(!/zl:|part:|light:/.test(r3.targets.map((t) => t.key).join(' ')));
+        P.draw(0, r3, { accent: '#4d9fff' }, model({ set: Object.assign(L.defaultSet(), { modesOn: false }) }));
+        assert.ok(!/edit:/.test(keysOf(r3)));
+    }],
+    ['every letter on every page is in the font (none shows as ?)', () => {
+        const seen = new Set();
+        const cv = new Canvas(1600, 520);
+        const real = cv.text.bind(cv);
+        cv.text = (s, x, y, size, c, o) => { seen.add(String(s) + '|' + ((o && o.font) || 'label') + '|' + size); return real(s, x, y, size, c, o); };
+        cv.own = true;
+        [model(), model({ view: 'presets' }), model({ view: 'profile' }), model({ edit: 'sportplus' })].forEach((m) => P.draw(0, cv, { accent: '#4d9fff', text: '#ffffff' }, m));
+        seen.forEach((k) => {
+            const parts = k.split('|'), s = parts[0], f = fonts.get(parts[1], Number(parts[2]) || 16, s);
+            Array.from(s).forEach((ch) => assert.ok(f.glyphs[ch.codePointAt(0)], 'no "' + ch + '" in ' + parts[1] + ' for "' + s + '"'));
+        });
+        assert.ok(seen.size > 5);
     }],
     ['every light the car may have gets a Polish name', () => {
-        const Z = require(path.join(R, 'apps', 'szs_ambient', 'zones'));
         Object.keys(PLACES).forEach((k) => {
             const n = Z.lightName({ name: PLACES[k][0] });
             assert.ok(n && !/Driver|Passenger|door|line/.test(n), PLACES[k][0] + ' -> ' + n);
         });
         assert.ok(/4A/.test(Z.lightName({ name: 'Light 4A' })));
+    }],
+    ['a light shows its zone\'s own effect: the doors cycle, the dash stays still', () => {
+        const m = model(), door = sample().filter((l) => /front door line/i.test(l.name))[0], dash = sample().filter((l) => /^Dash/.test(l.name))[0];
+        assert.notDeepStrictEqual(P.colorAt(m.look, door, 0).rgb, P.colorAt(m.look, door, 4000).rgb);
+        assert.deepStrictEqual(P.colorAt(m.look, dash, 0), P.colorAt(m.look, dash, 4000));
+        assert.strictEqual(P.SWATCHES.length, 32);
     }],
 ];

@@ -1,43 +1,44 @@
 # Ambient (`szs_ambient`)
 
-Oświetlenie ambientowe na iDrive 7 (MGU), pisane pod X5 xDrive45e (G05). Działa w dowolnym kolorze RGB, osobno dla
-każdej strefy kabiny. Każdy tryb jazdy, także hybrydowy, może mieć swój wygląd, a przy zmianie trybu kolor przechodzi
-płynnie w nowy. Do wyboru jest przenikanie między własnymi kolorami, a opcjonalnie każdy profil kierowcy BMW może mieć
-osobne kolory. Można zmienić kolor jednej listwy, osobno linii i podświetlenia, i zapisać całość jako zestaw.
+Oświetlenie ambientowe na iDrive 7 (MGU), pisane pod X5 xDrive45e (G05). Każda strefa kabiny może świecić w dowolnym
+kolorze RGB i mieć własny efekt, np. drzwi przenikają między kolorami, a deska świeci na stałe. Można mieć jeden wygląd
+na stałe albo osobny wygląd dla każdego trybu jazdy, także hybrydowego, a przy zmianie trybu kolor przechodzi płynnie.
+Opcjonalnie każdy profil kierowcy BMW ma swoje kolory. Menu obsługuje się ikonami, bez czytania napisów.
 
 ![Wygląd](docs/1-wyglad.png)
 
 ## Co umie
 
-- **Ekran Wygląd w 4 krokach:** 1 Wygląd dla (Na co dzień albo tryb jazdy), 2 Gdzie, 3 Kolor, 4 Efekt. Co
-  edytujesz, wybierasz po lewej stronie ekranu:
-  - **Lista stref:** Całe auto, Deska rozdzielcza, Drzwi przednie, Drzwi tylne, Konsola środkowa, Podłoga, Dach
-    i reszta. Każda strefa ma kropkę z kolorem, który teraz świeci, i liczbę listew.
-  - **Lista listew wybranej strefy:** listwy, które auto naprawdę zgłosiło, po polsku, np. „Drzwi przód, linia
-    (kierowca)”. Dotknięcie listwy zmienia kolor tylko tej jednej, a drugie dotknięcie wraca do całej strefy. Przy
-    wielu listwach lista ma strony.
-  - **Wszystkie / Linie / Podśw.:** w strefie albo w całym aucie osobny kolor dla linii i dekorów, a osobny dla
-    podświetlenia (podłoga, klamki, kieszenie, półki).
-  - **Jak reszta kabiny:** zabiera strefie, części albo listwie własny kolor.
-  Listwy dodają się same, takie jakie auto poda (np. dach panoramiczny). Listwa, której program nie zna, trafia do
-  „Dach i reszta” jako „Listwa XX”. Zanim auto poda swoje listwy, widać przykładowy układ (G20).
-- **Zestawy** (osobna karta): zapisują cały wygląd, czyli kolory stref, linii i podświetlenia, pojedyncze listwy
-  i efekt. „Użyj” wkłada zestaw do edytowanego wyglądu. Mieści się do 8 zestawów.
-- **Kolor:** 12 próbek albo pasek 24 odcieni (co 15°), jasność co 10 %. Jest też „BMW auto”, czyli kolor z menu BMW.
-- **Animacje:**
-  - **Stały.**
-  - **Oddech.**
-  - **Przenikanie:** wybierasz 2–5 kolorów (np. czerwony → pomarańczowy → żółty), a cała kabina płynnie przechodzi
-    z jednego w drugi i wraca do pierwszego. Tempo do wyboru: Wolno, Średnio albo Szybko.
+- **Menu z ikon (od 0.2.0):** każdy wybór to kafelek z obrazkiem, a mała mapka kabiny pokazuje, co świeci i na jaki
+  kolor. Po lewej są trzy widoki: wygląd, zestawy i profil.
+- **Duży przełącznik u góry ekranu:** po lewej **jeden wygląd** (zawsze ten sam, niezależnie od trybu jazdy), po
+  prawej **wg trybu jazdy** (wygląd na co dzień plus własny wygląd dla Sport+, Sport, Hybrid, Electric i innych).
+  Ten sam przełącznik jest też na stronie profilu. Po włączeniu trybów pojawiają się kafelki trybów: domek to wygląd
+  na co dzień, zielona kropka oznacza tryb, w którym auto jest teraz, a ikona łańcucha oznacza tryb bez własnego
+  wyglądu (świeci jak na co dzień).
+- **Gdzie:** kafelki stref z mapką (cała kabina, deska, drzwi przednie, drzwi tylne, konsola, podłoga, dach i reszta),
+  potem linie, podświetlenie albo oba, a na końcu ponumerowane pojedyncze listwy, które auto naprawdę zgłosiło.
+  Drugie dotknięcie listwy wraca do całej strefy. Strzałka w tył zabiera strefie, części albo listwie własny kolor.
+  Listwy dodają się same, takie jakie auto poda (np. dach panoramiczny).
+- **Efekt osobno dla każdej strefy:** stały, oddech albo przenikanie, z tempem (1–3 strzałki). Strefa bez własnego
+  efektu bierze go z całej kabiny.
+- **Kolor:** 32 próbki (24 odcienie co 15° i 8 bieli i pasteli), jasność na pasku 10 stopni między słoneczkami,
+  oraz kafelek z autem, czyli kolor z menu BMW. Przy przenikaniu dotknięcie próbki dodaje ją do paska kolorów
+  (do 8 kolorów), a kosz go czyści.
+- **Zestawy:** „+” zapisuje cały edytowany wygląd, dotknięcie karty wkłada go z powrotem, kosz (dwa dotknięcia)
+  usuwa. Mieści się 8 zestawów.
 - **Tryby jazdy** (`drive.js`): Sport+, Sport, Sport Individual, Hybrid, Electric i Adaptive (w autach bez hybrydy
-  zamiast Hybrid i Electric są Comfort i Eco Pro). Tryb bez własnego wyglądu świeci jak „Na co dzień”. Zmiana trybu
-  przechodzi w nowy kolor w 1,5 s.
-- **Profile kierowców:** opcja „Osobne kolory dla każdego profilu” (karta Profil albo Ustawienia). Każdy profil BMW ma
-  wtedy swoje kolory i tryby; nowy profil zaczyna od kopii wspólnych. Profil Gość zawsze używa wspólnych kolorów, więc
-  gość niczego nikomu nie zmieni.
+  zamiast Hybrid i Electric są Comfort i Eco Pro). Zmiana trybu przechodzi w nowy kolor w 1,5 s.
+- **Profile kierowców:** na stronie profilu (albo w Ustawieniach) wybierasz wspólne kolory albo osobne dla każdego
+  profilu BMW. Nowy profil zaczyna od kopii wspólnych, a profil Gość zawsze używa wspólnych.
 
-![Jedna listwa](docs/6-listwa.png) ![Zestawy](docs/5-zestawy.png)
-![Tryby jazdy](docs/3-tryby.png) ![Przenikanie](docs/2-przenikanie.png)
+Uczciwie o płynności: auto przyjmuje jedną zmianę listwy na ok. 200 ms. Gdy cała kabina ma ten sam efekt, idzie to
+jednym zapisem na magistralę (ok. 2,5 zmiany na sekundę). Efekt tylko na części stref wymaga zapisów do pojedynczych
+listew, więc odświeża się wolniej (ok. 1 zmiana na sekundę na listwę). Taki efekt wygląda najlepiej wolno albo jako
+oddech.
+
+![Stały wygląd](docs/3-staly.png) ![Profil](docs/4-profil.png)
+![Zestawy](docs/5-zestawy.png) ![Przenikanie](docs/2-przenikanie.png)
 
 ## Poprawione dekodowanie trybów (PHEV)
 

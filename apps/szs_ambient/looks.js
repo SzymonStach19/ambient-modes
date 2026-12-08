@@ -4,12 +4,13 @@
  * once for everybody or once per BMW driver profile. Node 8, never throws out of a public call.
  *
  * A look:    { color: { rgb: [r, g, b], bright: 0-100 } | null (null: the car's own colour),
- *              zones: { <slot>: { rgb, bright } | 'car' }: a zone's own colour, or the zone given to the car. A slot is a
+ *              zones: { <slot>: paint | 'car' }: a zone's own paint (cleanPaint: a colour, maybe its own effect), or
+ *                     the zone given to the car. A slot is a
  *                     zone ('dash'), a part of a zone ('dash:upper' its lines and decor, 'dash:lower' its lit trim:
  *                     footwells, handles, pockets, trays) or a part of the whole cabin ('all:upper', 'all:lower'),
- *              lights: { <light id 'bus.nad'>: { rgb, bright } | 'car' } (one light on its own),
+ *              lights: { <light id 'bus.nad'>: paint | 'car' } (one light on its own),
  *              anim: 'solid' | 'breathing' | 'cycle',
- *              colors: [{ rgb, bright } x 0..5] (cycle: the colours the whole cabin flows through, in order),
+ *              colors: [{ rgb, bright } x 0..8] (cycle: the colours the cabin flows through, in order),
  *              speed: 1 slow | 2 normal | 3 fast (breathing, cycle) }
  * A light's colour: its own, else its zone part's, its zone's, the cabin part's, the look's colour (colourOf).
  * A set:     { base: look, modesOn: bool, modes: { <mode>: look | null (null: the base look in that mode) },
@@ -36,7 +37,7 @@ const isNum = (x) => typeof x === 'number' && isFinite(x);
 const ANIMS = ['solid', 'breathing', 'cycle'];
 const ANIM_NAMES = { solid: 'Stały', breathing: 'Oddech', cycle: 'Przenikanie' };
 const SPEED_NAMES = { 1: 'Wolno', 2: 'Średnio', 3: 'Szybko' };
-const MAX_COLORS = 5, MAX_PRESETS = 8, MAX_LIGHTS = 80;
+const MAX_COLORS = 8, MAX_PRESETS = 8, MAX_LIGHTS = 80;
 const PARTS = ['upper', 'lower'];
 const PART_NAMES = { all: 'Wszystko', upper: 'Linie', lower: 'Podświetlenie' };
 const SLOTS = ZONES.concat(...ZONES.map((z) => PARTS.map((p) => z + ':' + p)), PARTS.map((p) => 'all:' + p));
@@ -49,11 +50,23 @@ function cleanColor(c) {
     if (!c || typeof c !== 'object' || !Array.isArray(c.rgb) || c.rgb.length !== 3 || !c.rgb.every(isNum)) return null;
     return { rgb: c.rgb.map((x) => clamp(Math.round(x), 0, 255)), bright: clamp(Math.round(isNum(c.bright) ? c.bright : 100), 0, 100) };
 }
+/**
+ * A slot's paint: a colour, and optionally its own effect: { rgb, bright, anim?, colors?, speed? }. Without anim it
+ * goes with the look's effect when that is Oddech, else it is still (a slot's own colour over a cabin that cycles).
+ */
+function cleanPaint(v) {
+    const c = cleanColor(v);
+    if (!c) return null;
+    if (ANIMS.indexOf(v.anim) >= 0) c.anim = v.anim;
+    if (Array.isArray(v.colors)) { const cs = v.colors.map(cleanColor).filter(Boolean).slice(0, MAX_COLORS); if (cs.length) c.colors = cs; }
+    if (v.speed === 1 || v.speed === 2 || v.speed === 3) c.speed = v.speed;
+    return c;
+}
 function cleanLook(l) {
     const out = { color: null, zones: {}, lights: {}, anim: 'solid', colors: [], speed: 2 };
     if (!l || typeof l !== 'object') return out;
     out.color = cleanColor(l.color);
-    const val = (v) => (v === 'car' ? 'car' : cleanColor(v));
+    const val = (v) => (v === 'car' ? 'car' : cleanPaint(v));
     if (l.zones && typeof l.zones === 'object') SLOTS.forEach((z) => { if (val(l.zones[z])) out.zones[z] = val(l.zones[z]); });
     if (l.lights && typeof l.lights === 'object') {
         Object.keys(l.lights).filter((k) => LIGHT_ID.test(k)).slice(0, MAX_LIGHTS).forEach((k) => { if (val(l.lights[k])) out.lights[k] = val(l.lights[k]); });
@@ -95,37 +108,77 @@ function lookFor(set, mode) {
     return set.base;
 }
 
-/** What one light gets from a still look: { rgb, bright } | 'car' (its own, its zone part's, its zone's, the cabin
- * part's, the look's colour). part: 'upper' | 'lower' (scenes.partOf). */
-function colourOf(look, light, zoneOf, part) {
+/** The look's own paint, for every light without one of its own: its colour and its effect; 'car' for none. */
+function cabinPaint(look) {
     if (!look) return 'car';
+    // (a cycle of fewer than two colours stays a cycle being made: it shows as its colour, scenes: paintScene)
+    const cs = look.colors || [], cyc = look.anim === 'cycle';
+    const c = look.color || (cyc && cs.length ? cs[0] : null);
+    if (!c) return 'car';
+    return { rgb: c.rgb, bright: c.bright, anim: cyc ? 'cycle' : look.anim === 'breathing' ? 'breathing' : 'solid', colors: cyc ? cs : undefined, speed: look.speed || 2 };
+}
+/** A slot's value as the paint it shows (its effect filled in from the look's where it has none). */
+function slotPaint(look, v) {
+    if (!v || v === 'car') return v || null;
+    const anim = v.anim || (look.anim === 'breathing' ? 'breathing' : 'solid');
+    return { rgb: v.rgb, bright: v.bright, anim, colors: anim === 'cycle' ? v.colors : undefined, speed: v.speed || look.speed || 2 };
+}
+/** The slot a light takes its paint from: its own, its zone part's, its zone's, the cabin part's; null: the look's. */
+function slotOfLight(look, light, zoneOf, part) {
     const id = lightId(light), z = zoneOf(light), p = part || (light && light.part === 'upper' ? 'upper' : 'lower');
     const zs = look.zones || {}, ls = look.lights || {};
-    return (id && ls[id]) || zs[z + ':' + p] || zs[z] || zs['all:' + p] || look.color || 'car';
+    return (id && ls[id]) || zs[z + ':' + p] || zs[z] || zs['all:' + p] || null;
 }
+/** What one light gets from a look: a paint { rgb, bright, anim, colors?, speed } | 'car' (the car's own colour).
+ * part: 'upper' | 'lower' (scenes.partOf). */
+function colourOf(look, light, zoneOf, part) {
+    if (!look) return 'car';
+    const v = slotOfLight(look, light, zoneOf, part);
+    return v ? slotPaint(look, v) : cabinPaint(look);
+}
+/** The scene that shows one paint (scenes.js). */
+function paintScene(p) {
+    const kind = p.anim === 'cycle' && p.colors && p.colors.length >= 2 ? 'cycle' : p.anim === 'breathing' ? 'breathing' : 'solid';
+    return { kind, upper: p, lower: p, colors: kind === 'cycle' ? p.colors : undefined, speed: p.speed || 2 };
+}
+/** A paint's colour to start from (a blend into it, a still picture of it). */
+const firstOf = (p) => (p.anim === 'cycle' && p.colors && p.colors.length >= 2 ? p.colors[0] : { rgb: p.rgb, bright: p.bright });
 
 /**
- * The scene lights.js shows for a look (scenes.js with a pick(light) per light), and which lights are the car's.
+ * The scene lights.js shows for a look, and which lights are the car's. Every light gets the paint of its slot (a
+ * single light, a zone part, a zone, the cabin part, else the look's own), so the doors can cycle while the dash
+ * stays still. All of it still: one 'solid' scene with pick(light). One paint for every light: that paint's scene (a
+ * bus all one colour: one write). Else a 'mix' scene, sub(light) -> that light's scene, all on the same clock.
  * scene null: nothing of ours (every light the car's own colour). car(light) -> true: that light is given to the car.
  */
 function sceneOf(look, zoneOf, partOf) {
     const l = cleanLook(look), carZones = [];
-    // cycle: the whole cabin flows through the driver's colours (the zones' own colours wait for a still look);
-    // fewer than two colours is no cycle, the look's colour stays
-    if (l.anim === 'cycle' && l.colors.length >= 2) {
-        return { scene: { kind: 'cycle', colors: l.colors, upper: l.colors[0], lower: l.colors[0], speed: l.speed }, carZones: [], car: null };
-    }
     const at = (light) => colourOf(l, light, zoneOf, partOf ? partOf(light) : null);
     const own = (v) => v && v !== 'car';
-    const anyOwn = own(l.color) || Object.keys(l.zones).some((k) => own(l.zones[k])) || Object.keys(l.lights).some((k) => own(l.lights[k]));
-    // the zones every light of which is the car's (for the log), whatever the parts
-    const slot = (z, p) => l.zones[z + ':' + p] || l.zones[z] || l.zones['all:' + p] || l.color || 'car';
+    const cab = cabinPaint(l);
+    const slots = Object.keys(l.zones).map((k) => l.zones[k]).concat(Object.keys(l.lights).map((k) => l.lights[k]));
+    if (!own(cab) && !slots.some(own)) return { scene: null, carZones: ZONES.slice(), car: () => true };
+    const slot = (z, p) => l.zones[z + ':' + p] || l.zones[z] || l.zones['all:' + p] || cab;
     ZONES.forEach((z) => { if (slot(z, 'upper') === 'car' && slot(z, 'lower') === 'car') carZones.push(z); });
-    if (!anyOwn) return { scene: null, carZones: ZONES.slice(), car: () => true };
-    const fill = l.color || { rgb: [0, 0, 0], bright: 0 };
-    const pick = (light) => { const v = at(light); return v && v !== 'car' ? v : null; };
-    return { scene: { kind: l.anim === 'breathing' ? 'breathing' : 'solid', upper: fill, lower: fill, speed: l.speed, pick },
-        carZones, car: (light) => at(light) === 'car' };
+    const car = (light) => at(light) === 'car';
+    // nothing of a slot's own: the look's paint for all
+    if (!slots.length && own(cab)) {
+        const sc = paintScene(cab);
+        return { scene: Object.assign(sc, { pick: () => firstOf(cab) }), carZones, car: null };
+    }
+    const moving = (p) => own(p) && paintScene(p).kind !== 'solid';
+    const fill = own(cab) ? firstOf(cab) : { rgb: [0, 0, 0], bright: 0 };
+    const pick = (light) => { const v = at(light); return own(v) ? firstOf(v) : null; };
+    if (!moving(cab) && !slots.some((v) => moving(slotPaint(l, v)))) {
+        return { scene: { kind: 'solid', upper: fill, lower: fill, speed: l.speed, pick }, carZones, car };
+    }
+    // each light its own scene, kept per light (lights.js asks every frame)
+    const subs = new Map();
+    const sub = (light) => {
+        if (!subs.has(light)) { const v = at(light); subs.set(light, own(v) ? paintScene(v) : null); }
+        return subs.get(light);
+    };
+    return { scene: { kind: 'mix', upper: fill, lower: fill, speed: l.speed, pick, sub }, carZones, car };
 }
 
 function createLooks(o) {
@@ -198,5 +251,5 @@ function blendTo(next, at) {
     return { kind: 'blend', upper: next.upper, lower: next.upper, pick: next.pick, from, then: next, speed: 2 };
 }
 
-module.exports = { createLooks, lookFor, sceneOf, colourOf, lightId, blendTo, defaultSet, cleanLook, cleanSet, ANIMS, ANIM_NAMES, SPEED_NAMES,
+module.exports = { createLooks, lookFor, sceneOf, colourOf, cabinPaint, slotOfLight, slotPaint, paintScene, firstOf, cleanPaint, lightId, blendTo, defaultSet, cleanLook, cleanSet, ANIMS, ANIM_NAMES, SPEED_NAMES,
     MAX_COLORS, MAX_PRESETS, PARTS, PART_NAMES, SLOTS };

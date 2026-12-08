@@ -238,4 +238,38 @@ module.exports = [
         await wait(20);
         assert.strictEqual(m().set.presets.length, 0);
     }],
+    ['the front doors cycle on their own while the dash stays blue; one look always ignores the driving mode', async () => {
+        const h = await boot();
+        const m = () => h.model();
+        m().act.zone('front');
+        m().act.anim('cycle');
+        m().act.color([255, 255, 0]);                      // the doors' blue first, then yellow
+        await wait(20);
+        const fr = m().set.base.zones.front;
+        assert.strictEqual(fr.anim, 'cycle');
+        assert.strictEqual(fr.colors.length, 2);
+        assert.strictEqual(m().set.base.anim, 'solid');
+        assert.strictEqual(m().paint.anim, 'cycle');
+        await wait(600);
+        const doorRgb = new Set(h.car.writes.filter((w) => w.bus === 1 && w.on === 1).slice(-6).map((w) => w.rgb.join(',')));
+        assert.ok(doorRgb.size > 1, 'the door changes: ' + Array.from(doorRgb).join(' '));
+        const dash = h.car.writes.filter((w) => w.bus === 0 && (w.nad === 1 || w.nad === 0) && w.on === 1).pop();
+        near(dash.rgb, [0, 70, 254], 'dash');
+        // up to 8 colours in a cycle
+        [[255, 0, 0], [0, 255, 0], [0, 255, 255], [255, 0, 255], [255, 128, 0], [128, 0, 255], [255, 255, 255], [0, 0, 255]].forEach((c) => m().act.color(c));
+        await wait(20);
+        assert.strictEqual(m().set.base.zones.front.colors.length, 8);
+        // one look always: Sport+ shows everyday's colours
+        m().act.zone('all');
+        m().act.modesOn(false);
+        await wait(20);
+        assert.strictEqual(m().set.modesOn, false);
+        h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', 23);
+        await wait(300);
+        assert.strictEqual(m().mode, 'sportplus');
+        near(h.car.writes.filter((w) => w.bus === 0 && (w.nad === 1 || w.nad === 0) && w.on === 1).pop().rgb, [0, 70, 254], 'still everyday');
+        m().act.modesOn(true);
+        await wait(1900);
+        near(h.car.writes.filter((w) => w.bus === 0 && (w.nad === 1 || w.nad === 0) && w.on === 1).pop().rgb, [254, 0, 0], 'Sport+ red');
+    }],
 ];

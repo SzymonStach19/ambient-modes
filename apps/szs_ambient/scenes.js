@@ -96,6 +96,11 @@ function lightAt(scene, light, t) {
         const f = 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t / ONCE.blend)));
         return { rgb: mix(was.rgb, own.rgb, f), bright: Math.round(was.bright + (own.bright - was.bright) * f) };
     }
+    case 'mix': {
+        // (szs_ambient) each light its own scene (a zone with its own effect): scene.sub(light) -> a scene | null
+        const sc = scene.sub && scene.sub(light);
+        return sc ? lightAt(sc, light, t) : { rgb: [0, 0, 0], bright: 0 };
+    }
     case 'pulse': {
         // one long red: the lights are written one after the other, quick flashes would never reach them all
         return t < 1500 ? { rgb: [255, 0, 0], bright: 100 } : own;
