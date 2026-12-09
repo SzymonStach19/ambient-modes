@@ -55,11 +55,17 @@ function setDecor(v) { decorLower = v === 'lower'; }
 const partOf = (light) => (light.part === 'upper' && decorLower && /\bdecor\b/i.test(light.name || '') ? 'lower' : light.part);
 
 /*
- * Breathing, as a share of the brightness: long and shallow. The car takes ~1.5 whole-cabin frames a second, so every
- * frame is a step; 45..100 % over 14 s (MEDIUM; ~7.7 s FAST, ~22 s SLOW) keeps each step to a few % at most (it was
- * 25..100 % over 8 s, and before 12..100 % over 4 s: big jumps).
+ * Breathing, as a share of the brightness: 45..100 %. The car takes ~1.5 whole-cabin frames a second, so every frame
+ * is a step; to keep the steps small they are all the same size to the eye: the brightness goes up and down evenly in
+ * time (no fast middle, as a cosine has) and by the same ratio each step (the eye sees ratios, so a step at 45 % looks
+ * as big as at 100 %). 20 s a breath (MEDIUM; ~11 s FAST, ~32 s SLOW): ~15 steps each way, each ~5.5 % of the light.
+ * (It was a cosine over 14 s: up to ~11 % at once in the middle.)
  */
-const breath = (t, k) => 0.45 + 0.55 * (0.5 - 0.5 * Math.cos(2 * Math.PI * t / (14000 * k)));
+const BREATH_LOW = 0.45;
+const breath = (t, k) => {
+    const ph = (t / (20000 * k)) % 1, tri = 1 - Math.abs(2 * ph - 1);
+    return BREATH_LOW * Math.pow(1 / BREATH_LOW, tri);
+};
 
 /** What a light shows: the scene, the light ({ part, name, y }), t ms since the scene started. */
 function lightAt(scene, light, t) {

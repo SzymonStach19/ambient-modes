@@ -20,7 +20,7 @@ Opcjonalnie każdy profil kierowcy BMW ma swoje kolory. Menu obsługuje się iko
   potem linie, podświetlenie albo oba, a na końcu ponumerowane pojedyncze listwy, które auto naprawdę zgłosiło.
   Drugie dotknięcie listwy wraca do całej strefy. Strzałka w tył zabiera strefie, części albo listwie własny kolor.
   Listwy dodają się same, takie jakie auto poda (np. dach panoramiczny).
-- **Efekt osobno dla każdej strefy:** stały, oddech (łagodnie 45–100 % jasności, ok. 14 s) albo przenikanie, z tempem
+- **Efekt osobno dla każdej strefy:** stały, oddech (45–100 % jasności, ok. 20 s, równymi dla oka krokami) albo przenikanie, z tempem
   (1–3 strzałki). Strefa bez własnego efektu bierze go z całej kabiny. Oddech jest płynny, gdy oddychające listwy
   mają jeden kolor; przy kilku kolorach auto odświeża każdą listwę osobno (co ~12 s) i oddech mruga.
 - **POWER (gaz):** dla każdego trybu jazdy osobno. Włączasz i wybierasz kolor, a przy przyspieszaniu światła płynnie
