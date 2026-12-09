@@ -12,8 +12,8 @@ const quiet = { info() {}, warn() {}, error() {} };
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 
 /** A body module with bus 1: dash centre (0x15), footwell driver front (0x01); bus 2: front door line (0x05), footwell passenger (0x03). */
-function bdc() {
-    const writes = [], buses = [[0x15, 0x01], [0x05, 0x03]];
+function bdc(layout) {
+    const writes = [], buses = layout || [[0x15, 0x01], [0x05, 0x03]];
     const read = (bus) => {
         const out = [0x62].concat(BUSES[bus].read);
         for (let i = 0; i < 26; i++) {
@@ -34,8 +34,8 @@ function bdc() {
     };
 }
 
-async function start() {
-    const b = bdc(), lights = new Lights({ diag: gate(b), log: quiet, checkMs: 30 });
+async function start(layout) {
+    const b = bdc(layout), lights = new Lights({ diag: gate(b), log: quiet, checkMs: 30 });
     await lights.find();
     return { b, lights };
 }
@@ -83,6 +83,17 @@ module.exports = [
         await wait(100);
         assert.ok(b.writes.some((w) => w.bus === 0 && w.nad === 0 && w.on === 0));
         assert.ok(b.writes.some((w) => w.bus === 1 && w.nad === 0 && w.on === 0));
+        lights.stop();
+    }],
+    ['breathing over a light of its own colour: no NAD 0 on its bus (it would flash the breathing colour)', async () => {
+        const { b, lights } = await start([[0x15, 0x01, 0x03], [0x05]]);
+        const look = L.cleanLook({ color: { rgb: [0, 70, 255], bright: 80 }, anim: 'breathing', speed: 3, lights: { '0.1': { rgb: [255, 0, 0], bright: 100, anim: 'solid' } } });
+        lights.show(L.sceneOf(look, Z.zoneOf, require('../../apps/szs_ambient/scenes').partOf).scene);
+        await wait(1500);
+        const bus0 = b.writes.filter((w) => w.bus === 0 && w.on === 1);
+        assert.ok(bus0.length > 2, 'bus 0 written');
+        assert.ok(bus0.every((w) => w.nad !== 0), 'no NAD 0: ' + JSON.stringify(bus0.map((w) => w.nad)));
+        assert.ok(bus0.filter((w) => w.nad === 1).every((w) => w.rgb[0] > 250 && w.rgb[2] === 0), 'the red light stays red');
         lights.stop();
     }],
 ];

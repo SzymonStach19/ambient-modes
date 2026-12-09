@@ -392,6 +392,9 @@ class Lights extends EventEmitter {
             // wanted colour until their own writes came (#264: the upper lights flashed the lower colour), so then only
             // the lights due are written, each its own colour.
             if (most && !moving && count[top] < on.length && on.every((l, i) => key(wants[i]) !== top || same(wants[i], this._last.get(l)))) most = null;
+            // a moving scene with lights of the bus in another colour (a zone or a light of its own): NAD 0 would show
+            // the moving colour on them for a moment every frame, until their own writes came - each light its own write
+            if (most && moving && count[top] < on.length) most = null;
             if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
             on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ lights: [l], need: [l], want: wants[i], nad: l.nad }); });
         }
