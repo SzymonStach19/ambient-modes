@@ -77,11 +77,11 @@ function swatch(cv, x, y, r, c) {
     cv.circle(x, y, r + 5, alpha(shown(c), 0.22));
     cv.circle(x, y, r, shown(c));
 }
-/** A strip lit the way a look's whole cabin is lit at t (a cycle flows along it). */
-function strip(cv, x, y, w, h, look, light, t) {
-    const n = 24;
+/** A strip lit the way a look lights the cabin at t: a part for each zone (dash, doors, console, footwell, roof) in its colour, a cycle flowing along it. */
+function strip(cv, x, y, w, h, look, t) {
+    const zs = Z.ZONES, n = 24;
     for (let i = 0; i < n; i++) {
-        const c = colorAt(look, light, (t || 0) + i * 260);
+        const c = colorAt(look, REP[zs[Math.floor(i * zs.length / n)]], (t || 0) + i * 260);
         cv.fillRect(x + i * w / n, y, Math.ceil(w / n) + 1, h, c === 'car' ? '#4a5260' : shown(c));
     }
 }
@@ -153,7 +153,7 @@ function lookPage(cv, m) {
                 text(cv, 'EVERYDAY', x + cw / 2, ya + 40, 11, on ? '#ffffff' : C.sub, 'center', 'bold');
             }
             else text(cv, D.NAMES[k].toUpperCase().replace('INDIVIDUAL', 'IND.'), x + cw / 2, ya + 28, 16, on ? '#ffffff' : C.text, 'center', 'bold');
-            strip(cv, x + 14, ya + 46, cw - 28, 8, lk, REP.dash, t);
+            strip(cv, x + 14, ya + 46, cw - 28, 8, lk, t);
             if (k !== 'base' && !set.modes[k]) I.link(cv, x + cw - 30, ya + 4, 24, C.sub);
             if (k === m.mode) cv.circle(x + 14, ya + 14, 6, C.ok);
             if (cv.target) cv.target(x, ya, cw, 66, () => a.edit(k), 'edit:' + k, 14);
@@ -161,8 +161,8 @@ function lookPage(cv, m) {
     } else {
         cv.roundRect(mx, ya, RIGHT - mx, 66, 14, C.raised);
         I.home(cv, mx + 14, ya + 14, 38, C.text);
-        text(cv, 'ALWAYS', mx + 70, ya + 22, 12, C.sub, 'left', 'bold');
-        strip(cv, mx + 70, ya + 32, RIGHT - mx - 94, 14, set.base, REP.dash, t);
+        text(cv, 'SAME IN EVERY MODE', mx + 70, ya + 22, 12, C.sub, 'left', 'bold');
+        strip(cv, mx + 70, ya + 32, RIGHT - mx - 94, 14, set.base, t);
     }
     const look = m.look;
 
@@ -268,7 +268,7 @@ function presetsPage(cv, m) {
         if (inUse) cv.strokeRoundRect(x, y, cw, ch, 20, 3, C.sel);
         I.cabin(cv, x + 22, y + 18, 96, ch - 36, (z) => zoneHex(lk, z, m.t));
         text(cv, cell.i + 1, x + cw - 24, y + 52, 40, C.text, 'right', 'bold');
-        strip(cv, x + 140, y + 84, cw - 164, 12, lk, REP.dash, m.t);
+        strip(cv, x + 140, y + 84, cw - 164, 12, lk, m.t);
         const use = () => a.presetUse(cell.i);
         if (cv.target) cv.target(x, y, cw - 70, ch - 70, use, 'presetCard:' + cell.i, 20);
         tile(cv, x + 140, y + ch - 60, cw - 218, 46, inUse, (xx, yy, s, c) => I.check(cv, xx, yy, s, c), use, 'presetUse:' + cell.i, { k: 0.75, label: inUse ? 'IN USE' : 'USE' });

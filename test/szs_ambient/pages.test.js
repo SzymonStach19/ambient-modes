@@ -108,4 +108,14 @@ module.exports = [
         assert.ok(!seen.some((w) => /UserAccountManager|guest/.test(w)), seen.join('|'));
         assert.ok(seen.some((w) => /GUEST/.test(w)) && seen.some((w) => /DRIVER\s+3/.test(w)) && seen.indexOf('Szymon') >= 0);
     }],
+    ['one look: the strip shows every zone in its colour, not only the dash', () => {
+        const fills = [];
+        const r = new Recorder(1600, 520); const f = r.fillRect.bind(r); r.fillRect = (x, y, w, h, c) => { fills.push({ y, c: String(c).toLowerCase() }); return f(x, y, w, h, c); };
+        const set = Object.assign(L.defaultSet(), { modesOn: false });
+        set.base.zones = { dash: { rgb: [255, 0, 0], bright: 100, anim: 'solid' } };    // the dash red, the rest the cabin's blue
+        P.draw(0, r, { accent: '#4d9fff' }, model({ set, look: set.base }));
+        const row = fills.filter((x) => x.y > 56 && x.y < 140).map((x) => x.c);
+        assert.ok(row.indexOf('#ff0000') >= 0, 'the dash red in the strip: ' + row.join(' '));
+        assert.ok(row.some((c) => c !== '#ff0000' && c !== '#4a5260'), 'the other zones in their colour');
+    }],
 ];
