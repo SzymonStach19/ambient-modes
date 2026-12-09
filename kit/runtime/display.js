@@ -207,10 +207,15 @@ class Display {
         const n = this.ctlTries = (this.ctlTries || 0) + 1, wait = 10000;
         if (n > 6) { if (n === 7) this.log.warn('display: still no controller from the renderer - not asking again until the app starts again'); return; }
         if (n === 1) this.log.warn('display: the renderer has no controller for us - asking again every 10 s for a minute');
-        this.ctlTimer = setTimeout(() => {
+        const ask = () => {
             this.ctlTimer = null;
-            if (this.gpu === gpu && gpu.sock && gpu.info && !gpu.info.controller) gpu.sock.destroy();
-        }, wait);
+            if (this.gpu !== gpu || !gpu.sock || !gpu.info || gpu.info.controller) return;
+            // asking again drops the connection: never while the screen shows (the HMI's own smaller picture and its
+            // button bar would show for the 3 s until it is back), only once it is closed
+            if (this._shown()) { this.ctlTimer = setTimeout(ask, wait); return; }
+            gpu.sock.destroy();
+        };
+        this.ctlTimer = setTimeout(ask, wait);
     }
     /** the iDrive controller to this app alone while on (GPU renderer + mgu-inputgate.so needed) */
     grab(on) {
