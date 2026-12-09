@@ -223,14 +223,10 @@ function lookPage(cv, m) {
     // 3. the effect, its speed, the car's own colour; the brightness
     const yd = TOP + 260, p = m.paint, anim = p === 'car' ? null : p.anim;
     const cyc = p !== 'car' && p.colors && p.colors.length >= 2 ? p.colors.slice(0, 3).map(shown) : null;
-    // SOLID or CYCLE, and BREATHE on / off over either
-    const breathing = anim === 'breathing' || (anim === 'cycle' && !!p.breathe);
-    [['solid', I.solid, 'SOLID'], ['cycle', I.cycle, 'CYCLE']].forEach((e, i) => {
-        const sel = e[0] === 'solid' ? anim === 'solid' || anim === 'breathing' : anim === e[0];
-        tile(cv, X0 + i * 86, yd, 78, 56, sel, (x, y, s, c) => e[1](cv, x, y, s, c, e[0] === 'cycle' ? cyc : null), () => a.anim(e[0]), 'anim:' + e[0], { k: 0.82, label: e[2] });
+    [['solid', I.solid, 'SOLID'], ['breathing', I.breathe, 'BREATHE'], ['cycle', I.cycle, 'CYCLE']].forEach((e, i) => {
+        tile(cv, X0 + i * 86, yd, 78, 56, anim === e[0], (x, y, s, c) => e[1](cv, x, y, s, c, e[0] === 'cycle' ? cyc : null), () => a.anim(e[0]), 'anim:' + e[0], { k: 0.82, label: e[2] });
     });
-    tile(cv, X0 + 2 * 86 + 10, yd, 78, 56, breathing, (x, y, s, c) => I.breathe(cv, x, y, s, c), a.breathe, 'breathe', { k: 0.82, label: breathing ? 'BREATHE ON' : 'BREATHE' });
-    let x = X0 + 3 * 86 + 28;
+    let x = X0 + 3 * 86 + 18;
     if (anim && anim !== 'solid') {
         [1, 2, 3].forEach((sp) => { tile(cv, x, yd, 64, 56, p.speed === sp, (xx, y, s, c) => I.chevrons(cv, xx, y, s, c, sp), () => a.speed(sp), 'speed:' + sp, { k: 0.8, label: SPEED_LABEL[sp] }); x += 72; });
         x += 18;

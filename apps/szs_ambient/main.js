@@ -263,7 +263,7 @@ mgu.run({
                 const v = (z !== 'all' && p !== 'all' && lk.zones[z]) || (p !== 'all' && lk.zones['all:' + p]);
                 return v ? slotPaint(lk, v) : cabinPaint(lk);
             };
-            const toSlot = (p) => (p === 'car' ? 'car' : Object.assign({ rgb: p.rgb, bright: p.bright, anim: p.anim || 'solid', colors: p.anim === 'cycle' ? p.colors || [] : undefined, speed: p.speed || 2 }, p.anim === 'cycle' && p.breathe ? { breathe: true } : {}));
+            const toSlot = (p) => (p === 'car' ? 'car' : { rgb: p.rgb, bright: p.bright, anim: p.anim || 'solid', colors: p.anim === 'cycle' ? p.colors || [] : undefined, speed: p.speed || 2 });
             /**
              * What follows a change made to the whole cabin or to a zone (all of it, or its LINES or GLOW): everything inside
              * it with a paint of its own (zones, parts, single lights), so WHOLE CABIN really changes the whole cabin and ALL,
@@ -297,9 +297,8 @@ mgu.run({
                     if (q !== undefined) lk[c.in][c.k] = toSlot(q);
                 });
                 if (s.in === 'look') {
-                    if (p === 'car') { lk.color = null; lk.anim = 'solid'; lk.colors = []; delete lk.breathe; return; }
+                    if (p === 'car') { lk.color = null; lk.anim = 'solid'; lk.colors = []; return; }
                     lk.color = { rgb: p.rgb, bright: p.bright }; lk.anim = p.anim || 'solid'; lk.colors = p.colors || []; lk.speed = p.speed || 2;
-                    if (lk.anim === 'cycle' && p.breathe) lk.breathe = true; else delete lk.breathe;
                     return;
                 }
                 lk[s.in][s.k] = toSlot(p);
@@ -342,26 +341,12 @@ mgu.run({
                 brighter: edit('brighter', (lk) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { bright: Math.min(100, p.bright + 10) })))),
                 dimmer: edit('dimmer', (lk) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { bright: Math.max(10, p.bright - 10) })))),
                 anim: edit('animation', (lk, anim) => { const own = !!ownOf(lk) && (slotOf().in !== 'look' || lk.anim === 'cycle'); paint(lk, (p) => {
-                    const q = p === 'car' ? fresh() : p, breathing = q.anim === 'breathing' || (q.anim === 'cycle' && !!q.breathe);
-                    // BREATHE stays on from SOLID to CYCLE and back (the old 'breathing' tile: SOLID with it on)
-                    q.anim = anim === 'breathing' || (anim === 'solid' && breathing) ? 'breathing' : anim;
-                    if (q.anim === 'cycle' && (breathing || anim === 'breathing')) q.breathe = true; else delete q.breathe;
+                    const q = p === 'car' ? fresh() : p;
+                    q.anim = anim;
                     // Przenikanie starts empty: the colours tapped next are the cycle (until then the slot stays as it is)
                     if (anim === 'cycle' && !(own && q.colors && q.colors.length)) q.colors = [];
                     return q;
                 }); }),
-                // BREATHE: on / off over SOLID (anim 'breathing') or over CYCLE (breathe)
-                breathe: edit('breathe', (lk) => {
-                    const cur = picking(lk);
-                    if (cur === 'car') return;
-                    const on = !(cur.anim === 'breathing' || (cur.anim === 'cycle' && cur.breathe));     // the edited slot's, for all
-                    paint(lk, (p) => {
-                        if (p === 'car') return undefined;
-                        if (p.anim === 'cycle') { if (on) p.breathe = true; else delete p.breathe; }
-                        else p.anim = on ? 'breathing' : 'solid';
-                        return p;
-                    });
-                }),
                 speed: edit('speed', (lk, speed) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { speed })))),
                 dropColor: edit('drop colour', (lk, i) => paint(lk, (p) => {
                     if (p === 'car' || !p.colors || !p.colors[i]) return undefined;

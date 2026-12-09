@@ -365,29 +365,4 @@ module.exports = [
         assert.strictEqual(m().power.on, false);
         assert.strictEqual(m().set.base.power.on, true);
     }],
-    ['BREATHE is on / off over SOLID or CYCLE, and stays on from one to the other', async () => {
-        const h = await boot();
-        const m = () => h.model();
-        const S = require(path.join(APP, 'scenes'));
-        m().act.color([0, 255, 0]);
-        m().act.breathe();
-        await wait(20);
-        assert.strictEqual(m().set.base.anim, 'breathing');
-        m().act.anim('cycle');                               // CYCLE: still breathing
-        m().act.color([255, 0, 0]); m().act.color([0, 0, 255]);
-        await wait(20);
-        assert.strictEqual(m().set.base.anim, 'cycle');
-        assert.strictEqual(m().set.base.breathe, true);
-        const L = require(path.join(APP, 'looks'));
-        const sc = L.paintScene(L.cabinPaint(m().set.base));
-        assert.strictEqual(sc.breathe, true);
-        const lo = S.lightAt(sc, { part: 'upper', y: 0 }, 0).bright, hi = S.lightAt(sc, { part: 'upper', y: 0 }, 7000).bright;
-        assert.ok(lo < hi && lo >= Math.round(hi * 0.6), 'breathes 65..100 %: ' + lo + ' / ' + hi);
-        m().act.breathe();                                   // off: a plain cycle
-        await wait(20);
-        assert.strictEqual(m().set.base.breathe, undefined);
-        m().act.breathe(); m().act.anim('solid');            // on again, back to SOLID: breathing
-        await wait(20);
-        assert.strictEqual(m().set.base.anim, 'breathing');
-    }],
 ];

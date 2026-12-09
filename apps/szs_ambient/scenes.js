@@ -56,10 +56,10 @@ const partOf = (light) => (light.part === 'upper' && decorLower && /\bdecor\b/i.
 
 /*
  * Breathing, as a share of the brightness: long and shallow. The car takes ~1.5 whole-cabin frames a second, so every
- * frame is a step; 65..100 % over 14 s (MEDIUM; ~7.7 s FAST, ~22 s SLOW) keeps each step to ~2 % at most (it was
+ * frame is a step; 45..100 % over 14 s (MEDIUM; ~7.7 s FAST, ~22 s SLOW) keeps each step to a few % at most (it was
  * 25..100 % over 8 s, and before 12..100 % over 4 s: big jumps).
  */
-const breath = (t, k) => 0.65 + 0.35 * (0.5 - 0.5 * Math.cos(2 * Math.PI * t / (14000 * k)));
+const breath = (t, k) => 0.45 + 0.55 * (0.5 - 0.5 * Math.cos(2 * Math.PI * t / (14000 * k)));
 
 /** What a light shows: the scene, the light ({ part, name, y }), t ms since the scene started. */
 function lightAt(scene, light, t) {
@@ -91,12 +91,11 @@ function lightAt(scene, light, t) {
     case 'cycle': {
         // (szs_ambient) the driver's own colours one after the other, each flowing into the next, round and round:
         // scene.colors [{ rgb, bright } x 2..5], each held and blended over 5 s (speed 1: x1.6, 3: x0.55)
-        // (scene.breathe: breathing over it as well)
-        const cs = scene.colors && scene.colors.length ? scene.colors : [own], br = scene.breathe ? breath(t, k) : 1;
-        if (cs.length === 1) return { rgb: cs[0].rgb, bright: Math.round(cs[0].bright * br) };
+        const cs = scene.colors && scene.colors.length ? scene.colors : [own];
+        if (cs.length === 1) return cs[0];
         const step = 5000 * k, pos = (t / step) % cs.length, i = Math.floor(pos), f0 = pos - i;
         const f = 0.5 - 0.5 * Math.cos(Math.PI * f0), a = cs[i], b = cs[(i + 1) % cs.length];
-        return { rgb: mix(a.rgb, b.rgb, f), bright: Math.round((a.bright + (b.bright - a.bright) * f) * br) };
+        return { rgb: mix(a.rgb, b.rgb, f), bright: Math.round(a.bright + (b.bright - a.bright) * f) };
     }
     case 'blend': {
         // (szs_ambient) from what the light showed (scene.from(light)) to the next look's colour, eased, once
