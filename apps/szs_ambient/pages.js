@@ -262,12 +262,16 @@ function presetsPage(cv, m) {
             if (!full && cv.target) cv.target(x, y, cw, ch, a.presetSave, 'presetSave', 20);
             return;
         }
-        const lk = cell.p.look;
-        cv.roundRect(x, y, cw, ch, 20, C.card);
+        // the saved look on the look edited now: framed blue, IN USE; else a USE button (the card takes a tap too)
+        const lk = cell.p.look, inUse = !!m.look && L.sameLook(lk, m.look);
+        cv.roundRect(x, y, cw, ch, 20, inUse ? alpha(C.sel, 0.18) : C.card);
+        if (inUse) cv.strokeRoundRect(x, y, cw, ch, 20, 3, C.sel);
         I.cabin(cv, x + 22, y + 18, 96, ch - 36, (z) => zoneHex(lk, z, m.t));
         text(cv, cell.i + 1, x + cw - 24, y + 52, 40, C.text, 'right', 'bold');
         strip(cv, x + 140, y + 84, cw - 164, 12, lk, REP.dash, m.t);
-        if (cv.target) cv.target(x, y, cw - 70, ch, () => a.presetUse(cell.i), 'presetUse:' + cell.i, 20);
+        const use = () => a.presetUse(cell.i);
+        if (cv.target) cv.target(x, y, cw - 70, ch - 70, use, 'presetCard:' + cell.i, 20);
+        tile(cv, x + 140, y + ch - 60, cw - 218, 46, inUse, (xx, yy, s, c) => I.check(cv, xx, yy, s, c), use, 'presetUse:' + cell.i, { k: 0.75, label: inUse ? 'IN USE' : 'USE' });
         const key = 'presetDrop:' + cell.i, arm = isArmed(key);
         tile(cv, x + cw - 64, y + ch - 60, 50, 46, arm, (xx, yy, s, c) => (arm ? I.check : I.trash)(cv, xx, yy, s, arm ? '#ffffff' : C.sub),
             twoTap(m, key, () => a.presetDrop(cell.i)), key, { k: 0.8 });
@@ -276,11 +280,18 @@ function presetsPage(cv, m) {
 }
 
 /* ---------- drivers ---------- */
+/** A driver's name to show: the BMW profile's name; the guest GUEST; a profile without one DRIVER and its number. */
+function nameOf(name, id, guest) {
+    if (guest || /\.guest$/i.test(String(id || ''))) return 'GUEST';
+    if (name) return name;
+    const n = /(\d+)$/.exec(String(id || ''));
+    return n ? 'DRIVER ' + Number(n[1]) : 'DRIVER';
+}
 function profilePage(cv, m) {
     const a = m.act, p = m.profile;
     cv.roundRect(X0, TOP + 18, 420, 150, 20, C.card);
     I.person(cv, X0 + 24, TOP + 40, 100, m.key === 'shared' ? C.sub : C.sel);
-    text(cv, p ? (p.name || p.id) : '-', X0 + 140, TOP + 100, 30, C.text, 'left', 'bold');
+    text(cv, p ? nameOf(p.name, p.id, p.guest) : '-', X0 + 140, TOP + 100, 30, C.text, 'left', 'bold');
     swatch(cv, X0 + 160, TOP + 134, 12, m.set.base.color || 'car');
     // one set for everybody, or one for each driver
     tile(cv, X0 + 450, TOP + 18, 150, 150, !m.perProfile, (x, y, s, c) => I.people(cv, x, y, s, c), () => { if (m.perProfile) a.perProfile(); }, 'per:0', { k: 0.6, label: 'SAME FOR ALL' });
@@ -294,7 +305,7 @@ function profilePage(cv, m) {
         cv.roundRect(x, y, 186, 120, 18, n.key === m.key ? alpha(C.sel, 0.2) : C.raised);
         if (n.key === m.key) cv.strokeRoundRect(x, y, 186, 120, 18, 2, C.sel);
         swatch(cv, x + 93, y + 44, 22, n.color || 'car');
-        text(cv, n.name || n.key, x + 93, y + 100, 18, C.text, 'center', 'bold');
+        text(cv, nameOf(n.name, n.key), x + 93, y + 100, 18, C.text, 'center', 'bold');
     });
     // back to the start colours: twice
     const arm = isArmed('reset');

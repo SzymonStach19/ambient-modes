@@ -251,5 +251,8 @@ function blendTo(next, at) {
     return { kind: 'blend', upper: next.upper, lower: next.upper, pick: next.pick, from, then: next, speed: 2 };
 }
 
-module.exports = { createLooks, lookFor, sceneOf, colourOf, cabinPaint, slotOfLight, slotPaint, paintScene, firstOf, cleanPaint, lightId, blendTo, defaultSet, cleanLook, cleanSet, ANIMS, ANIM_NAMES, SPEED_NAMES,
+/** Two looks that show the same (a saved one and the one edited). */
+const sameLook = (a, b) => JSON.stringify(cleanLook(a)) === JSON.stringify(cleanLook(b));
+
+module.exports = { sameLook, createLooks, lookFor, sceneOf, colourOf, cabinPaint, slotOfLight, slotPaint, paintScene, firstOf, cleanPaint, lightId, blendTo, defaultSet, cleanLook, cleanSet, ANIMS, ANIM_NAMES, SPEED_NAMES,
     MAX_COLORS, MAX_PRESETS, PARTS, PART_NAMES, SLOTS };

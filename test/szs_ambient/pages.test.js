@@ -86,4 +86,26 @@ module.exports = [
         assert.deepStrictEqual(P.colorAt(m.look, dash, 0), P.colorAt(m.look, dash, 4000));
         assert.strictEqual(P.SWATCHES.length, 32);
     }],
+    ['a saved look: a USE button, and IN USE once it is the look edited', () => {
+        const keys = (m) => { const r = new Recorder(1600, 520); P.draw(0, r, { accent: '#4d9fff' }, m); return keysOf(r); };
+        const seen = [];
+        const words = (m) => { const r = new Recorder(1600, 520); const t = r.text.bind(r); r.text = (s, ...x) => { seen.push(String(s)); return t(s, ...x); }; P.draw(0, r, { accent: '#4d9fff' }, m); };
+        const set = L.defaultSet();
+        set.presets = [{ name: 'Zestaw 1', look: set.modes.sportplus }];
+        assert.ok(/presetUse:0/.test(keys(model({ view: 'presets', set, look: set.base }))));
+        words(model({ view: 'presets', set, look: set.base }));
+        assert.ok(seen.some((w) => /^USE$/.test(w.trim())) && !seen.some((w) => /IN\s+USE/.test(w)));
+        seen.length = 0;
+        words(model({ view: 'presets', set, look: JSON.parse(JSON.stringify(set.modes.sportplus)) }));
+        assert.ok(seen.some((w) => /IN\s+USE/.test(w)));
+    }],
+    ['drivers by name: the guest as GUEST, never the profile id', () => {
+        const seen = [];
+        const r = new Recorder(1600, 520); const t = r.text.bind(r); r.text = (s, ...x) => { seen.push(String(s)); return t(s, ...x); };
+        const id = 'de.bmw.infotainment.personalization.UserAccountManager.guest';
+        P.draw(0, r, { accent: '#4d9fff' }, model({ view: 'profile', perProfile: true, key: id, profile: { id, guest: true },
+            names: [{ key: id, name: null }, { key: 'de.bmw.infotainment.personalization.UserAccountManager.i03', name: null }, { key: 'x.i02', name: 'Szymon' }] }));
+        assert.ok(!seen.some((w) => /UserAccountManager|guest/.test(w)), seen.join('|'));
+        assert.ok(seen.some((w) => /GUEST/.test(w)) && seen.some((w) => /DRIVER\s+3/.test(w)) && seen.indexOf('Szymon') >= 0);
+    }],
 ];
