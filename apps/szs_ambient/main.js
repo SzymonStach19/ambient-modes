@@ -222,15 +222,26 @@ mgu.run({
             };
             const toSlot = (p) => (p === 'car' ? 'car' : { rgb: p.rgb, bright: p.bright, anim: p.anim || 'solid', colors: p.anim === 'cycle' ? p.colors || [] : undefined, speed: p.speed || 2 });
             /**
-             * What follows a change made to "all" of a zone or of the cabin: the zone's lines and lit trim (and its single
-             * lights) with paints of their own, so ALL, LINES and GLOW stay in step (their own colour kept where the
-             * change is not a colour: an effect, a speed, a brightness).
+             * What follows a change made to the whole cabin or to a zone (all of it, or its LINES or GLOW): everything inside
+             * it with a paint of its own (zones, parts, single lights), so WHOLE CABIN really changes the whole cabin and ALL,
+             * LINES and GLOW stay in step (their own colour kept where the change is not a colour: an effect, a speed).
              */
             const under = (lk, s) => {
-                if (s.in === 'lights' || ui0.part !== 'all') return [];
-                const z = ui0.zone, out = [];
-                (z === 'all' ? ['all:upper', 'all:lower'] : [z + ':upper', z + ':lower']).forEach((k) => { if (lk.zones[k]) out.push({ in: 'zones', k }); });
-                if (z !== 'all') Object.keys(lk.lights).forEach((id) => { const l = lightOf(id); if (l && Z.zoneOf(l) === z && lk.lights[id]) out.push({ in: 'lights', k: id }); });
+                if (s.in === 'lights') return [];
+                const z = ui0.zone, p = ui0.part, out = [];
+                // the whole cabin: every zone and its parts (only the part edited, for LINES or GLOW)
+                Object.keys(lk.zones).forEach((k) => {
+                    if (!lk.zones[k] || (s.in === 'zones' && k === s.k)) return;
+                    const kz = k.split(':')[0], kp = k.split(':')[1] || 'all';
+                    const inZone = z === 'all' ? kz !== 'all' || p === 'all' : kz === z;
+                    if (inZone && (p === 'all' ? true : kp === p)) out.push({ in: 'zones', k });
+                });
+                // and the single lights in it (of the part edited)
+                Object.keys(lk.lights).forEach((id) => {
+                    const l = lightOf(id);
+                    if (!l || !lk.lights[id] || (z !== 'all' && Z.zoneOf(l) !== z) || (p !== 'all' && S.partOf(l) !== p)) return;
+                    out.push({ in: 'lights', k: id });
+                });
                 return out;
             };
             /** Change the slot's paint: fn(paint copy | 'car') -> the new paint | 'car' (a slot without one gets one). */

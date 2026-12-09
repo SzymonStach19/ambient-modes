@@ -310,4 +310,22 @@ module.exports = [
         assert.deepStrictEqual(m().set.base.zones.dash.colors.map((c) => c.rgb), [[0, 255, 0]]);
         assert.deepStrictEqual(m().set.base.colors.map((c) => c.rgb), [[255, 128, 0], [255, 0, 0]]);
     }],
+    ['WHOLE CABIN changes everything: zones and single lights with colours of their own too, BMW colour and back', async () => {
+        const h = await boot();
+        const m = () => h.model();
+        const at = (bus, nad) => h.car.writes.filter((w) => w.bus === bus && (w.nad === nad || w.nad === 0) && w.on === 1).pop();
+        m().act.zone('dash'); m().act.color([255, 0, 0]);          // the dash red
+        m().act.light('1.1'); m().act.color([0, 255, 0]);          // one light green
+        m().act.zone('all');
+        m().act.carColor();                                       // the whole cabin: BMW's own colour, the dash and the light too
+        await wait(20);
+        assert.strictEqual(m().set.base.zones.dash, 'car');
+        assert.strictEqual(m().set.base.lights['1.1'], 'car');
+        m().act.color([255, 255, 255]);                           // and white: everything white
+        await wait(600);
+        const b = m().set.base;
+        assert.deepStrictEqual([b.color.rgb, b.zones.dash.rgb, b.lights['1.1'].rgb], [[255, 255, 255], [255, 255, 255], [255, 255, 255]]);
+        near(at(1, 1).rgb, [254, 254, 254], 'the light');
+        near(at(0, 1).rgb, [254, 254, 254], 'the dash');
+    }],
 ];
