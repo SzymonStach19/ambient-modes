@@ -243,11 +243,15 @@ module.exports = [
         const m = () => h.model();
         m().act.zone('front');
         m().act.anim('cycle');
-        m().act.color([255, 255, 0]);                      // the doors' blue first, then yellow
+        // the cycle starts empty: the cabin's blue does not creep in
+        m().act.color([0, 255, 0]);
+        await wait(20);
+        assert.deepStrictEqual(m().set.base.zones.front.colors.map((c) => c.rgb), [[0, 255, 0]]);
+        m().act.color([255, 255, 0]);
         await wait(20);
         const fr = m().set.base.zones.front;
         assert.strictEqual(fr.anim, 'cycle');
-        assert.strictEqual(fr.colors.length, 2);
+        assert.deepStrictEqual(fr.colors.map((c) => c.rgb), [[0, 255, 0], [255, 255, 0]]);
         assert.strictEqual(m().set.base.anim, 'solid');
         assert.strictEqual(m().paint.anim, 'cycle');
         await wait(600);
@@ -271,5 +275,35 @@ module.exports = [
         m().act.modesOn(true);
         await wait(1900);
         near(h.car.writes.filter((w) => w.bus === 0 && (w.nad === 1 || w.nad === 0) && w.on === 1).pop().rgb, [254, 0, 0], 'Sport+ red');
+    }],
+    ['ALL, LINES and GLOW stay in step; a zone cycling by the cabin starts its own cycle without the cabin colour', async () => {
+        const h = await boot();
+        const m = () => h.model();
+        m().act.zone('front');
+        m().act.part('lower');
+        m().act.color([255, 0, 0]);                         // the doors' glow red
+        m().act.part('upper');
+        m().act.color([0, 0, 255]);                         // their lines blue
+        m().act.part('all');
+        m().act.color([0, 255, 0]);                         // all of the doors green: the lines and the glow too
+        await wait(20);
+        const z = m().set.base.zones;
+        assert.deepStrictEqual([z.front.rgb, z['front:upper'].rgb, z['front:lower'].rgb], [[0, 255, 0], [0, 255, 0], [0, 255, 0]]);
+        m().act.anim('breathing');                          // an effect on all: the parts breathe too
+        m().act.bright(40);
+        await wait(20);
+        const z2 = m().set.base.zones;
+        assert.deepStrictEqual([z2.front.anim, z2['front:upper'].anim, z2['front:lower'].anim], ['breathing', 'breathing', 'breathing']);
+        assert.strictEqual(m().set.base.zones['front:lower'].bright, 40);
+        // the whole cabin cycling orange-red: the dash, tapped green while cycling, cycles green only
+        m().act.zone('all');
+        m().act.anim('cycle');
+        m().act.color([255, 128, 0]);
+        m().act.color([255, 0, 0]);
+        m().act.zone('dash');
+        m().act.color([0, 255, 0]);
+        await wait(20);
+        assert.deepStrictEqual(m().set.base.zones.dash.colors.map((c) => c.rgb), [[0, 255, 0]]);
+        assert.deepStrictEqual(m().set.base.colors.map((c) => c.rgb), [[255, 128, 0], [255, 0, 0]]);
     }],
 ];

@@ -220,17 +220,34 @@ mgu.run({
                 const v = (z !== 'all' && p !== 'all' && lk.zones[z]) || (p !== 'all' && lk.zones['all:' + p]);
                 return v ? slotPaint(lk, v) : cabinPaint(lk);
             };
+            const toSlot = (p) => (p === 'car' ? 'car' : { rgb: p.rgb, bright: p.bright, anim: p.anim || 'solid', colors: p.anim === 'cycle' ? p.colors || [] : undefined, speed: p.speed || 2 });
+            /**
+             * What follows a change made to "all" of a zone or of the cabin: the zone's lines and lit trim (and its single
+             * lights) with paints of their own, so ALL, LINES and GLOW stay in step (their own colour kept where the
+             * change is not a colour: an effect, a speed, a brightness).
+             */
+            const under = (lk, s) => {
+                if (s.in === 'lights' || ui0.part !== 'all') return [];
+                const z = ui0.zone, out = [];
+                (z === 'all' ? ['all:upper', 'all:lower'] : [z + ':upper', z + ':lower']).forEach((k) => { if (lk.zones[k]) out.push({ in: 'zones', k }); });
+                if (z !== 'all') Object.keys(lk.lights).forEach((id) => { const l = lightOf(id); if (l && Z.zoneOf(l) === z && lk.lights[id]) out.push({ in: 'lights', k: id }); });
+                return out;
+            };
             /** Change the slot's paint: fn(paint copy | 'car') -> the new paint | 'car' (a slot without one gets one). */
             const paint = (lk, fn) => {
                 const cur = picking(lk), p = fn(cur === 'car' ? 'car' : copy(cur));
                 if (p === undefined) return;
                 const s = slotOf();
+                under(lk, s).forEach((c) => {
+                    const v = lk[c.in][c.k], q = fn(v === 'car' ? 'car' : copy(slotPaint(lk, v)));
+                    if (q !== undefined) lk[c.in][c.k] = toSlot(q);
+                });
                 if (s.in === 'look') {
                     if (p === 'car') { lk.color = null; lk.anim = 'solid'; lk.colors = []; return; }
                     lk.color = { rgb: p.rgb, bright: p.bright }; lk.anim = p.anim || 'solid'; lk.colors = p.colors || []; lk.speed = p.speed || 2;
                     return;
                 }
-                lk[s.in][s.k] = p === 'car' ? 'car' : { rgb: p.rgb, bright: p.bright, anim: p.anim || 'solid', colors: p.anim === 'cycle' ? p.colors || [] : undefined, speed: p.speed || 2 };
+                lk[s.in][s.k] = toSlot(p);
             };
             const fresh = () => ({ rgb: [0, 70, 255], bright: cfg.startBright, anim: 'solid', speed: 2 });
             const sameRgb = (a, b) => a.rgb.every((x, i) => Math.abs(x - b[i]) < 4);
@@ -244,10 +261,11 @@ mgu.run({
                 light: (id) => { ui0.zone = ui0.zone === 'light:' + id ? ui0.list : 'light:' + id; changed(); },
                 part: (p) => { ui0.part = p; changed(); },
                 // a colour: the slot's colour; in Przenikanie a tap adds it to the slot's colours, a tap on one there takes it out
-                color: edit('color', (lk, rgb) => paint(lk, (p) => {
+                color: edit('color', (lk, rgb) => { const own = !!ownOf(lk); paint(lk, (p) => {
                     const q = p === 'car' ? fresh() : p;
                     if (q.anim === 'cycle') {
-                        const cs = q.colors || [], at = cs.findIndex((x) => sameRgb(x, rgb));
+                        // a slot cycling only by the rest of the look starts a cycle of its own: its first colour this one
+                        const cs = own && q.colors ? q.colors : [], at = cs.findIndex((x) => sameRgb(x, rgb));
                         if (at >= 0) cs.splice(at, 1);
                         else if (cs.length < MAX_COLORS) cs.push({ rgb, bright: q.bright });
                         q.colors = cs;
@@ -256,7 +274,7 @@ mgu.run({
                     }
                     q.rgb = rgb;
                     return q;
-                })),
+                }); }),
                 carColor: edit('car colour', (lk) => paint(lk, () => 'car')),
                 // the slot's own paint taken away: it gets the rest of the look's again
                 zoneReset: edit('zone reset', (lk) => { const sl = slotOf(); if (sl.in !== 'look') delete lk[sl.in][sl.k]; }),
@@ -268,13 +286,13 @@ mgu.run({
                 })),
                 brighter: edit('brighter', (lk) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { bright: Math.min(100, p.bright + 10) })))),
                 dimmer: edit('dimmer', (lk) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { bright: Math.max(10, p.bright - 10) })))),
-                anim: edit('animation', (lk, anim) => paint(lk, (p) => {
+                anim: edit('animation', (lk, anim) => { const own = !!ownOf(lk) && (slotOf().in !== 'look' || lk.anim === 'cycle'); paint(lk, (p) => {
                     const q = p === 'car' ? fresh() : p;
                     q.anim = anim;
-                    // Przenikanie starts from the slot's own colour
-                    if (anim === 'cycle' && !(q.colors && q.colors.length)) q.colors = [{ rgb: q.rgb, bright: q.bright }];
+                    // Przenikanie starts empty: the colours tapped next are the cycle (until then the slot stays as it is)
+                    if (anim === 'cycle' && !(own && q.colors && q.colors.length)) q.colors = [];
                     return q;
-                })),
+                }); }),
                 speed: edit('speed', (lk, speed) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { speed })))),
                 clearColors: edit('clear colours', (lk) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { colors: [] })))),
                 // the presets: the look edited saved whole (every zone's and light's colour, the animation), put back on
