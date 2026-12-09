@@ -61,8 +61,10 @@ function lightAt(scene, light, t) {
     const base = scene.upper, k = PERIOD[scene.speed] || 1;
     switch (scene.kind) {
     case 'breathing': {
-        const f = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / (4000 * k));
-        return { rgb: own.rgb, bright: Math.round(own.bright * (0.12 + 0.88 * f)) };
+        // slow and not too deep: the car takes ~1.5 whole-cabin frames a second, so a breath of 8 s (Średnio) is ~12
+        // steps, each a small one (4 s down to 12 % was ~6 steps, big jumps)
+        const f = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / (8000 * k));
+        return { rgb: own.rgb, bright: Math.round(own.bright * (0.25 + 0.75 * f)) };
     }
     case 'rainbow':
         return { rgb: hsv((t / (12000 * k) * 360) % 360, 1, 1), bright: base.bright };
