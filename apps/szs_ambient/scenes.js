@@ -42,6 +42,8 @@ const hex = (rgb) => '#' + rgb.map((x) => ('0' + Math.max(0, Math.min(255, x | 0
 const lasts = (scene) => ONCE[scene && scene.kind] || 0;
 /** Whether a scene moves (the lights are written over and over). */
 const moves = (scene) => !!scene && scene.kind !== 'solid';
+/** Whether one light moves in a scene (a mix: only the lights whose own part moves). */
+const movesAt = (scene, light) => (!!scene && scene.kind === 'mix' ? moves(scene.sub && scene.sub(light)) : moves(scene));
 
 /*
  * The decor lights (the strip under each door's accent, the dash decor, the console decor) are upper lights; with the
@@ -110,4 +112,4 @@ function lightAt(scene, light, t) {
     }
 }
 
-module.exports = { KINDS, NAMES, lightAt, setDecor, partOf, lasts, moves, hsv, hueOf, snapHue, stepHue, hex, mix };
+module.exports = { KINDS, NAMES, lightAt, setDecor, partOf, lasts, moves, movesAt, hsv, hueOf, snapHue, stepHue, hex, mix };

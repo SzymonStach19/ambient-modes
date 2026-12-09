@@ -351,7 +351,6 @@ class Lights extends EventEmitter {
         }
         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
         if (!this.scene && !flashing && !over) return null;
-        const moving = S.moves(this.scene) || flashing || over, renew = moving ? MOVE_RENEW_MS : RENEW_MS, hold = moving ? MOVE_HOLD_S : HOLD_S;
         for (let tries = 0; tries < 2; tries++) {
             if (!this._frame || !this._frame.todo.length) {
                 if (this._frame && this._frame.wrote) this._frames.push(now);
@@ -362,6 +361,9 @@ class Lights extends EventEmitter {
                 const it = this._frame.todo.shift();
                 // renewed in time for its hold, which may be a shorter one than now's (#197: a blink's writes hold 5 s,
                 // and the still colour after it was renewed only after 40 s: the car's own colour in between)
+                // a light that moves holds its colour a short time (renewed often), a still one long (a still light in a
+                // moving look held 5 s too, and with every light renewed one by one some ran out: the car's colour showed)
+                const renew = it.moving ? MOVE_RENEW_MS : RENEW_MS, hold = it.moving ? MOVE_HOLD_S : HOLD_S;
                 const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had) || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
                 if (!due) continue;
                 this._frame.wrote = true;
@@ -376,12 +378,14 @@ class Lights extends EventEmitter {
      * a write for each light that wants another. [{ lights (written), need (the lights it is for), want, nad }]
      */
     _plan(t) {
-        const items = [], moving = S.moves(this.scene) || !!(this._flash && this.now() < this._flash.until + 50) || !!(this._overs && this._overs.size);
+        const items = [], all0 = !!(this._flash && this.now() < this._flash.until + 50) || !!(this._overs && this._overs.size);
+        const movingL = (l) => all0 || S.movesAt(this.scene, l);
         for (let bus = 0; bus < BUSES.length; bus++) {
             // (no scene: only the lights an overlay or a flash colours; the others keep the car's own colour)
             const all = this.lights.filter((l) => l.bus === bus).sort((a, b) => a.y - b.y);
             const at = all.map((l) => this.at(l, null, t)), on = all.filter((l, i) => at[i]), wants = at.filter((w) => w);
             if (!on.length) continue;
+            const moving = on.some(movingL);
             const key = (w) => w.rgb.join() + '/' + w.bright, count = {};
             wants.forEach((w) => { count[key(w)] = (count[key(w)] || 0) + 1; });
             const top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
@@ -395,8 +399,8 @@ class Lights extends EventEmitter {
             // a moving scene with lights of the bus in another colour (a zone or a light of its own): NAD 0 would show
             // the moving colour on them for a moment every frame, until their own writes came - each light its own write
             if (most && moving && count[top] < on.length) most = null;
-            if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
-            on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ lights: [l], need: [l], want: wants[i], nad: l.nad }); });
+            if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL, moving });
+            on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ lights: [l], need: [l], want: wants[i], nad: l.nad, moving: movingL(l) }); });
         }
         return items;
     }

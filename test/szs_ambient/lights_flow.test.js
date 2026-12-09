@@ -96,4 +96,16 @@ module.exports = [
         assert.ok(bus0.filter((w) => w.nad === 1).every((w) => w.rgb[0] > 250 && w.rgb[2] === 0), 'the red light stays red');
         lights.stop();
     }],
+    ['one light cycling: only it is written frame by frame, the still ones are left alone', async () => {
+        const { b, lights } = await start([[0x15, 0x01, 0x03], [0x05]]);
+        const RED = { rgb: [255, 0, 0], bright: 100 }, BLUE = { rgb: [0, 0, 255], bright: 100 };
+        const look = L.cleanLook({ color: { rgb: [0, 70, 255], bright: 80 }, anim: 'solid', lights: { '0.1': { rgb: [255, 0, 0], bright: 100, anim: 'cycle', colors: [RED, BLUE], speed: 3 } } });
+        lights.show(L.sceneOf(look, Z.zoneOf, require('../../apps/szs_ambient/scenes').partOf).scene);
+        await wait(7000);                                    // (a moving light's hold is 5 s, renewed every 3 s)
+        const bus0 = b.writes.filter((w) => w.bus === 0 && w.on === 1);
+        assert.ok(bus0.every((w) => w.nad !== 0), 'no NAD 0 over the cycling light');
+        assert.ok(bus0.filter((w) => w.nad === 1).length >= 5, 'the cycling light written often: ' + bus0.length);
+        [2, 3].forEach((n) => assert.ok(bus0.filter((w) => w.nad === n).length <= 2, 'still light ' + n + ' written once (and once more)'));
+        lights.stop();
+    }],
 ];
