@@ -1,59 +1,63 @@
 # Ambient (`szs_ambient`)
 
-Oświetlenie ambientowe na iDrive 7 (MGU), pisane pod X5 xDrive45e (G05). Każda strefa kabiny może świecić w dowolnym
-kolorze RGB i mieć własny efekt, np. drzwi przenikają między kolorami, a deska świeci na stałe. Można mieć jeden wygląd
-na stałe albo osobny wygląd dla każdego trybu jazdy, także hybrydowego, a przy zmianie trybu kolor przechodzi płynnie.
-Opcjonalnie każdy profil kierowcy BMW ma swoje kolory. Menu obsługuje się ikonami, bez czytania napisów.
+Ambient lighting for iDrive 7 (MGU), written for the X5 xDrive45e (G05). Every zone of the cabin can glow in any RGB
+colour and have its own effect, for example the doors cycling between colours while the dash stays still. You can
+keep one look all the time or have a separate look for every drive mode, plug-in hybrid modes included, and the
+colour blends smoothly when the mode changes. Optionally every BMW driver profile gets its own colours. The menu
+works with icons, so there is little to read.
 
-![Wygląd](docs/1-wyglad.png)
+![Look](docs/1-wyglad.png)
 
-## Co umie
+## What it does
 
-- **Menu z ikon (od 0.2.0):** każdy wybór to kafelek z obrazkiem, a mała mapka kabiny pokazuje, co świeci i na jaki
-  kolor. Po lewej są trzy widoki: wygląd, zestawy i profil.
-- **Duży przełącznik u góry ekranu:** po lewej **jeden wygląd** (zawsze ten sam, niezależnie od trybu jazdy), po
-  prawej **wg trybu jazdy** (wygląd na co dzień plus własny wygląd dla Sport+, Sport, Hybrid, Electric i innych).
-  Ten sam przełącznik jest też na stronie profilu. Po włączeniu trybów pojawiają się kafelki trybów: domek to wygląd
-  na co dzień, zielona kropka oznacza tryb, w którym auto jest teraz, a ikona łańcucha oznacza tryb bez własnego
-  wyglądu (świeci jak na co dzień).
-- **Gdzie:** kafelki stref z mapką (cała kabina, deska, drzwi przednie, drzwi tylne, konsola, podłoga, dach i reszta),
-  potem linie, podświetlenie albo oba, a na końcu ponumerowane pojedyncze listwy, które auto naprawdę zgłosiło.
-  Drugie dotknięcie listwy wraca do całej strefy. Strzałka w tył zabiera strefie, części albo listwie własny kolor.
-  Listwy dodają się same, takie jakie auto poda (np. dach panoramiczny).
-- **Efekt osobno dla każdej strefy:** stały, oddech (45–100 % jasności, ok. 20 s, równymi dla oka krokami) albo przenikanie, z tempem
-  (1–3 strzałki). Strefa bez własnego efektu bierze go z całej kabiny. Oddech jest płynny, gdy oddychające listwy
-  mają jeden kolor; przy kilku kolorach auto odświeża każdą listwę osobno (co ~12 s) i oddech mruga.
-- **POWER (gaz):** dla każdego trybu jazdy osobno. Włączasz i wybierasz kolor, a gdy auto zbliża się do pełnej mocy,
-  światła płynnie (ok. 1 s w górę, 2 s z powrotem) przechodzą z Twoich ustawień w ten kolor. Moc to silnik spalinowy
-  (moment × obroty) plus elektryczny (wskazówka eDRIVE), względem 290 kW; na samym prądzie względem 83 kW silnika
-  elektrycznego. Zaczyna od 40 % maksimum, pełny kolor od 85 %. W logu co 10 s zapisuje się najwyższa moc
-  (`power: max ... kW`).
-- **Kolor:** 32 próbki (24 odcienie co 15° i 8 bieli i pasteli), jasność na pasku 10 stopni między słoneczkami,
-  oraz kafelek z autem, czyli kolor z menu BMW. Przy przenikaniu dotknięcie próbki dodaje ją do paska kolorów
-  (do 8 kolorów), a kosz go czyści.
-- **Zestawy:** „+” zapisuje cały edytowany wygląd, dotknięcie karty wkłada go z powrotem, kosz (dwa dotknięcia)
-  usuwa. Mieści się 8 zestawów.
-- **Tryby jazdy** (`drive.js`): Sport+, Sport, Sport Individual, Hybrid, Electric i Adaptive (w autach bez hybrydy
-  zamiast Hybrid i Electric są Comfort i Eco Pro). Zmiana trybu przechodzi w nowy kolor w 1,5 s.
-- **Profile kierowców:** na stronie profilu (albo w Ustawieniach) wybierasz wspólne kolory albo osobne dla każdego
-  profilu BMW. Nowy profil zaczyna od kopii wspólnych, a profil Gość zawsze używa wspólnych.
+- **Icon menu (since 0.2.0):** every choice is a tile with a picture, and a small cabin map shows what is lit and in
+  which colour. The rail on the left has four views: LIGHT, SAVED, DRIVER and POWER.
+- **The big switch at the top:** on the left **ONE LOOK** (always the same, whatever the drive mode), on the right
+  **BY DRIVE MODE** (an EVERYDAY look plus a look of its own for Sport+, Sport, Hybrid, Electric and the others).
+  The same switch is on the DRIVER page. With drive modes on, a tile for every mode appears: the house is EVERYDAY,
+  a green dot marks the mode the car is in now, and a chain icon marks a mode without a look of its own (it shows
+  the EVERYDAY look).
+- **Where:** zone tiles with a map (WHOLE CABIN, DASH, FRONT DOORS, REAR DOORS, CONSOLE, FOOTWELL, ROOF / OTHER),
+  then ALL, LINES or GLOW, and last the numbered single lights the car actually reported. A second tap on a light
+  goes back to the whole zone. RESET takes a zone's, part's or light's own colour away. Lights are added on their own,
+  as the car reports them (a panoramic roof, for example).
+- **An effect for every zone:** SOLID, BREATHE (45–100 % brightness, about 20 s a breath, in steps that look even to
+  the eye) or CYCLE, each with a speed (SLOW / MEDIUM / FAST). A zone without an effect of its own takes the whole
+  cabin's. Breathing is smooth when the breathing lights share one colour; with several colours the car has to write
+  every light on its own (each one only every ~12 s), and the breathing flickers.
+- **POWER (accelerator):** set for every drive mode separately. Turn it on and pick a colour: as the car nears its
+  full power, the lights move smoothly (about 1 s up, 2 s back) from your look to that colour. The power is the
+  engine's (torque × revs) plus the e-motor's (the eDRIVE needle), against 290 kW; driving on electricity alone,
+  against the e-motor's 83 kW. The colour starts at 40 % of the most and is whole from 85 %. The highest power is
+  logged every 10 s (`power: max ... kW`).
+- **Colour:** 32 swatches (24 hues 15° apart, plus 8 whites and pastels), brightness on a 10-step bar between two
+  suns, and the BMW COLOR tile, which hands the light back to the colour from BMW's own menu. In CYCLE a tap on a
+  swatch adds it to the cycle (up to 8 colours, the same colour more than once is fine), a tap on a numbered chip
+  takes it out.
+- **Saved looks:** SAVE THIS LOOK stores the whole look being edited, USE puts it back (IN USE marks the look that is
+  on now), the bin (two taps) deletes it. Up to 8 saved looks.
+- **Drive modes** (`drive.js`): Sport+, Sport, Sport Individual, Hybrid, Electric and Adaptive (cars without the
+  hybrid have Comfort and Eco Pro instead of Hybrid and Electric). A mode change blends into the new colour in 1.5 s.
+- **Driver profiles:** on the DRIVER page (or in Settings) choose SAME FOR ALL or EACH DRIVER. A new profile starts
+  as a copy of the shared colours; the Guest profile always uses the shared ones. Drivers are shown by their real
+  BMW profile names.
 
-Uczciwie o płynności: auto przyjmuje jedną zmianę listwy na ok. 200 ms. Gdy cała kabina ma ten sam efekt, idzie to
-jednym zapisem na magistralę (ok. 2,5 zmiany na sekundę). Efekt tylko na części stref wymaga zapisów do pojedynczych
-listew, więc odświeża się wolniej (ok. 1 zmiana na sekundę na listwę). Taki efekt wygląda najlepiej wolno albo jako
-oddech.
+An honest word on smoothness: the car takes about 3 light writes a second. When a whole bus shows one colour, that is
+one write for all its lights (NAD 0), so the whole cabin changes about 1.5 times a second. An effect on only some
+zones, or lights in different colours, needs a write per light, so each light changes much less often. Such effects
+look best slow.
 
-![Stały wygląd](docs/3-staly.png) ![Profil](docs/4-profil.png)
-![Zestawy](docs/5-zestawy.png) ![Przenikanie](docs/2-przenikanie.png)
+![One look](docs/3-staly.png) ![Driver](docs/4-profil.png)
+![Saved](docs/5-zestawy.png) ![Cycle](docs/2-przenikanie.png)
 ![POWER](docs/7-power.png)
 
-## Poprawione dekodowanie trybów (PHEV)
+## Fixed drive-mode decoding (PHEV)
 
-Auto podaje tryb w `FES.statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience` jako liczbę albo nazwę.
-Hybryda plug-in ma własne numery, więc tabela tylko dla aut spalinowych „rozjeżdża się” z trybami: 15 nie jest
-Sport Individual, a 17–21 nie są Comfort ani Eco. Tu każda wartość ma swój tryb:
+The car sends the mode in `FES.statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience` as a number or a
+name. A plug-in hybrid has numbers of its own, so a table made for combustion cars gets the modes wrong: 15 is not
+Sport Individual, and 17–21 are not Comfort or Eco. Here every value has its mode:
 
-| liczba | nazwa | tryb |
+| number | name | mode |
 |---|---|---|
 | 1 / 15 | SPORT_DYNAMIC / PHEV_SPORT_STANDARD | Sport |
 | 2 / 23 / 28 | SPORT_EXPERT / PHEV_SPORT_PLUS / BOOST | Sport+ |
@@ -64,75 +68,74 @@ Sport Individual, a 17–21 nie są Comfort ani Eco. Tu każda wartość ma swó
 | 17–19 | PHEV_HYBRID_STANDARD / _ECO / _COMFORT | Hybrid |
 | 20–21 | PHEV_ELECTRIC_STANDARD / _INDIVIDUAL | Electric |
 
-Wartość, która nie jest trybem (0, 22, 255, nieznana), **nie zmienia** koloru. Każdą nową wartość z auta widać raz
-w logu (`driving mode: the car sends …`).
+A value that is not a mode (0, 22, 255, unknown) **does not change** the colour. Every new value from the car shows
+once in the log (`driving mode: the car sends …`).
 
-## Jak steruje światłem
+## How it drives the light
 
-Kolory idą do modułów LED na dwóch magistralach LIN sterownika nadwozia (BDC, adres 0x40) przez diagnostykę head unitu.
-Ten sam sposób, przetestowany na autach, ma `ambient_config` z cauliflowermossgrape/idrive7-apps (MIT); stamtąd pochodzą
-`lin.js`, `lights.js` i `scenes.js`. **Bramka** `gate.js` przepuszcza wyłącznie:
+The colours go to the LED modules on the two LIN buses of the body controller (BDC, address 0x40) through the head
+unit's diagnostics. `ambient_config` from cauliflowermossgrape/idrive7-apps (MIT) does it the same way and is tested
+on cars; `lin.js`, `lights.js` and `scenes.js` come from there. The **gate** `gate.js` lets through only:
 
-- odczyt modułów świateł (`22 DA5F` / `22 E3D1`),
-- indeks i sesję sterownika (`22 F150` / `22 F186`),
-- zapis koloru jednego modułu (`2E DA5E` / `2E E3D1`, 7 bajtów).
+- reading the light modules (`22 DA5F` / `22 E3D1`),
+- the controller's index and session (`22 F150` / `22 F186`),
+- writing one module's colour (`2E DA5E` / `2E E3D1`, 7 bytes).
 
-Wszystko inne jest odrzucane, zanim dotrze do auta: sesje, resety, kodowania, procedury i inne zapisy. Kolor trzyma
-się 60 s i jest odświeżany. Gdy cała magistrala ma jeden kolor, idzie on jednym zapisem do wszystkich jej listew
-(NAD 0), więc dostają go też listwy, których sterownik nie ma na liście. Gdy aplikacja przestaje działać, moduły same wracają do koloru auta po najwyżej 254 s.
+Everything else is refused before it reaches the car: sessions, resets, codings, routines and other writes. A still
+colour holds for 60 s and is renewed; a moving one holds for 5 s. When a whole bus has one colour it goes in one write
+to all its lights (NAD 0), so lights the controller does not list get it too. If the app stops, the modules go back
+to the car's colour on their own within 254 s at most.
 
-**Auto zamknięte i zostawione** (`away.js`): stan `VehicleCondition` 1–3 albo head unit idący spać przy wyłączonym
-zapłonie. Wtedy aplikacja oddaje światło autu i nic nie zapisuje, żeby sterownik nadwozia mógł zasnąć. Gdy ktoś
-wsiądzie, wraca kolor aktualnego trybu. Auto, które nie podaje stanu, uznaje się za zostawione po 15 min bez jazdy
-i bez użycia aplikacji.
+**Car locked and left** (`away.js`): `VehicleCondition` 1–3, or the head unit going to sleep with the ignition off.
+The app then hands the light back to the car and writes nothing, so the body controller can sleep. When someone gets
+in, the colour of the current mode comes back. A car that does not report its state counts as left after 15 minutes
+without driving or using the app.
 
-Ustawienia w menu BMW to tylko dwa przełączniki: **Steruj oświetleniem** i **Osobne kolory dla każdego profilu**.
-Kolory zapisuje plik `looks.json` w folderze danych aplikacji (zapis atomowy), a nie listy w menu, więc pokrętło
-iDrive się nie zawiesza.
+The BMW settings menu has only two switches: **Steruj oświetleniem** (control the lighting) and **Osobne kolory dla każdego profilu** (separate colours
+for every profile).
+The colours live in `looks.json` in the app's data folder (written atomically), not in menu lists, so the iDrive
+knob does not get stuck.
 
-## Ważne: odinstaluj Ambient Light (IterioDev)
+## Important: uninstall Ambient Light (IterioDev)
 
-Gdy Ambient Light albo jego narzędzie Comfort też steruje światłami, oba programy zmieniają kolor na zmianę. Ambient
-wykrywa to (`others.js`): wtedy nic nie zapisuje i pokazuje czerwony pasek. Przed instalacją wyłącz w Ambient Light
-ambient i kolory trybów albo odinstaluj go przez Store (Seats może zostać, jeśli jego ambient jest wyłączony).
+When Ambient Light or its Comfort tool also drives the lights, the two programs take turns changing the colour.
+Ambient detects this (`others.js`): it then writes nothing and shows a red bar. Before installing, turn off ambient
+and the mode colours in Ambient Light, or uninstall it through the Store (Seats can stay if its ambient is off).
 
-## Status: niesprawdzone na aucie
+## Status
 
-- Zapis kolorów jest sprawdzony w `ambient_config` (m.in. G20), a ta aplikacja jeszcze nie była w X5. W logu szukaj
-  linii `lights: N found` (które listwy auto zgłosiło) i `ambient: …` (co zostało ustawione).
-- Odczyt profilu kierowcy (`personalization.SessionManager` / `UserAccount`) działa tak jak w Eco Quest. Nazwa profilu
-  na aucie jest jeszcze niesprawdzona (w logu: `profiles: …`).
-- Aplikacja nie patrzy, czy ambient jest włączony w menu BMW: kolor zapisany do modułów LED może je zapalić, nawet
-  gdy w menu BMW ambient jest wyłączony. Do wyłączenia służy przełącznik **Steruj oświetleniem**. Na aucie trzeba
-  sprawdzić, jak zachowuje się BMW.
-- Liczby trybów PHEV pochodzą z tego, co dekoduje Horology Cluster. Nowe wartości trafią do logu.
-- Podświetlenia głośników i tweeterów Bowers & Wilkins nie da się tak sterować: zostają w kolorze z menu BMW.
+- In use on an X5 xDrive45e: the car reports 36 lights on two buses (`lights: N found` in the log), drive modes and
+  driver profiles work, and the log line `ambient: …` says what was set.
+- POWER's ranges are first guesses; they will be set from a drive's log (`power: max ...`).
+- The app does not look at whether ambient is on in BMW's menu: a colour written to the LED modules can light them
+  even with ambient off there. Use the **Steruj oświetleniem** switch to turn the app off.
+- The Bowers & Wilkins speaker and tweeter lights cannot be driven this way: they keep the colour from BMW's menu.
 
-## Instalacja (przez MGU Store, gdy będziesz gotów)
+## Installation (through the MGU Store, when you are ready)
 
-1. Repozytorium na GitHubie: `SzymonStach19/ambient-modes` (z `mgu-repo.json`).
-2. Store → Settings → **Add source** → `SzymonStach19/ambient-modes` → zainstaluj **Ambient**.
+1. The repository on GitHub: `SzymonStach19/ambient-modes` (with `mgu-repo.json`).
+2. Store → Settings → **Add source** → `SzymonStach19/ambient-modes` → install **Ambient**.
 
-Wymaga `idrive7-renderd` i `mgu-inputgate`. Nigdy nie zabijaj aplikacji ani MainApp ręcznie (3 awarie w ~30 s kasują
-wszystkie aplikacje).
+Needs `idrive7-renderd` and `mgu-inputgate`. Never kill apps or MainApp by hand (3 crashes in ~30 s wipe all apps).
 
-## Testy (na komputerze, bez auta)
+## Tests (on a computer, no car needed)
 
 ```bash
 node test/run.js
 ```
 
-- `test/szs_ambient/main_flow.test.js` uruchamia całą aplikację na atrapie auta: zmiany trybu, profile, przyciski
-  ekranu, wyłączenie.
-- `lights_flow.test.js` sprawdza, co trafia do modułów LED.
-- `drive.test.js` sprawdza pełną tabelę trybów.
-- `gate.test.js` sprawdza, co bramka odrzuca.
-- `manifest.test.js` pilnuje limitu 20 wierszy w ustawieniach.
-- `pages.test.js` rysuje każdą kartę tak jak auto (renderer GPU) i jak podgląd na komputerze.
+- `test/szs_ambient/main_flow.test.js` runs the whole app against a fake car: mode changes, profiles, screen buttons,
+  POWER, switching off.
+- `lights_flow.test.js` checks what reaches the LED modules.
+- `drive.test.js` checks the full mode table.
+- `gate.test.js` checks what the gate refuses.
+- `manifest.test.js` keeps the settings under the 20-row limit.
+- `pages.test.js` draws every page the way the car does (GPU renderer) and as the computer preview.
 
-Podglądy ekranów rysuje `node tools/preview.js` (do `docs/`), a ikonę `node tools/make_icon.js apps/szs_ambient/icon.png`.
+`node tools/preview.js` draws the screen previews (into `docs/`), and `node tools/make_icon.js apps/szs_ambient/icon.png`
+the icon.
 
-## Licencje
+## Licences
 
-Kod aplikacji i kit: MIT (`LICENSE`, `kit/LICENSE`). Pliki z `ambient_config` (MIT) są opisane w
-`apps/szs_ambient/NOTICE`. Nie ma tu kodu aplikacji IterioDev. Czcionka Manrope: SIL OFL 1.1.
+App code and kit: MIT (`LICENSE`, `kit/LICENSE`). The files from `ambient_config` (MIT) are listed in
+`apps/szs_ambient/NOTICE`. There is no IterioDev code here. Manrope font: SIL OFL 1.1.
