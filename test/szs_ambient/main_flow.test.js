@@ -354,7 +354,17 @@ module.exports = [
         // a needle "drive and recuperation at once" (the signal not filled) is no value
         needle(15, 15);
         await wait(400);
-        assert.strictEqual(m().needle, 0);
+        assert.strictEqual(m().kw, 0);
+        // the engine running: compared with the whole car's 290 kW (the e-motor's 66 kW alone is not near it)
+        const FESI = 'de.bmw.infotainment.drivingexcitement.FES', CDSI = 'de.bmw.infotainment.vehicle.CDS';
+        const engine = (nm, rpm) => { h.send(FESI, '1', 'statusActualValueTorque2', { actualValueTorqueCrankshaft: (nm + 1023.5) / 0.5 }); h.send(CDSI, '1', 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: rpm * 4 }); };
+        const t2 = Date.now();
+        while (Date.now() - t2 < 1200) { needle(80, 0); engine(20, 1500); await wait(200); }
+        assert.strictEqual(m().maxKw, 290);
+        assert.strictEqual(m().powerNow, 0, 'cruising on the engine: nothing');
+        const t3 = Date.now();
+        while (Date.now() - t3 < 1500) { needle(80, 0); engine(600, 3500); await wait(200); }   // 220 + 66 kW
+        assert.ok(m().kw > 270 && m().powerNow > 0.5, m().kw + ' kW, light ' + m().powerNow);
         m().act.powerOn(false);
         await wait(20);
         assert.strictEqual(m().set.base.power.on, false);

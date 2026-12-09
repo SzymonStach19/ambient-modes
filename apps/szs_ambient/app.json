@@ -2,7 +2,7 @@
   "id": "szs_ambient",
   "title": "Ambient",
   "description": "Oświetlenie ambientowe w dowolnym kolorze, osobno dla każdej strefy (deska, drzwi, konsola, podłoga, dach) i z osobnym efektem dla każdej strefy. Menu z ikon. Jeden wygląd na stałe albo osobny dla każdego trybu jazdy, także hybrydowych (Sport+, Sport, Sport Individual, Hybrid, Electric, Adaptive), z płynnym przejściem, przenikanie do 8 kolorów, zestawy i opcjonalnie osobne kolory dla każdego profilu kierowcy BMW",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "mguAppStartType": "autostart",
   "vendor": "custom",
   "loggingId": "OAAB",
@@ -10,7 +10,12 @@
   "signals": {
     "de.bmw.infotainment.drivingexcitement.FES": {
       "statusFESVehicleDynamicSwitchHMI": "rs",
-      "_optional": "the driving mode: a look for each mode (without it, always the everyday look)"
+      "statusActualValueTorque2": "rs",
+      "_optional": "the driving mode: a look for each mode (without it, always the everyday look); the engine's torque for POWER"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs",
+      "_optional": "POWER: the engine's revs (its kW from torque x revs)"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_instances": "SystemFunctionsInternalTasuInst1",
@@ -32,7 +37,7 @@
     },
     "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
       "statusPowerRelativHybrid": "rs",
-      "_optional": "POWER: the eDRIVE needle (plug-in hybrids): the lights toward the power colour as the car pulls (without it POWER does nothing)"
+      "_optional": "POWER: the eDRIVE needle (plug-in hybrids): the e-motor's share of the car's power"
     }
   },
   "screens": [

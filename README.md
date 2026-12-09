@@ -23,10 +23,11 @@ Opcjonalnie każdy profil kierowcy BMW ma swoje kolory. Menu obsługuje się iko
 - **Efekt osobno dla każdej strefy:** stały, oddech (45–100 % jasności, ok. 20 s, równymi dla oka krokami) albo przenikanie, z tempem
   (1–3 strzałki). Strefa bez własnego efektu bierze go z całej kabiny. Oddech jest płynny, gdy oddychające listwy
   mają jeden kolor; przy kilku kolorach auto odświeża każdą listwę osobno (co ~12 s) i oddech mruga.
-- **POWER (gaz):** dla każdego trybu jazdy osobno. Włączasz i wybierasz kolor, a przy przyspieszaniu światła płynnie
-  (ok. 1 s w górę, 2 s z powrotem) przechodzą z Twoich ustawień w ten kolor, tym mocniej, im większa moc wskazówki
-  eDRIVE. Przy spokojnej jeździe nic się nie zmienia. W logu co 10 s zapisuje się najwyższa wartość wskazówki
-  (`power: needle drive max ...`), z której da się ustawić zakres.
+- **POWER (gaz):** dla każdego trybu jazdy osobno. Włączasz i wybierasz kolor, a gdy auto zbliża się do pełnej mocy,
+  światła płynnie (ok. 1 s w górę, 2 s z powrotem) przechodzą z Twoich ustawień w ten kolor. Moc to silnik spalinowy
+  (moment × obroty) plus elektryczny (wskazówka eDRIVE), względem 290 kW; na samym prądzie względem 83 kW silnika
+  elektrycznego. Zaczyna od 40 % maksimum, pełny kolor od 85 %. W logu co 10 s zapisuje się najwyższa moc
+  (`power: max ... kW`).
 - **Kolor:** 32 próbki (24 odcienie co 15° i 8 bieli i pasteli), jasność na pasku 10 stopni między słoneczkami,
   oraz kafelek z autem, czyli kolor z menu BMW. Przy przenikaniu dotknięcie próbki dodaje ją do paska kolorów
   (do 8 kolorów), a kosz go czyści.

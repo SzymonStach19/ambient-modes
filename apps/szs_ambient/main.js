@@ -36,6 +36,7 @@ const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
 const CONDITION = 'de.bmw.infrastructure.VehicleCondition', LIFECYCLE = 'de.bmw.infotainment.lifecycle.lifecycle.Lifecycle';
 const VEHICLE2 = 'de.bmw.infotainment.vehicle.Vehicle2';
 const EFF2 = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2';
+const CDS = 'de.bmw.infotainment.vehicle.CDS';
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
 mgu.run({
@@ -118,9 +119,16 @@ mgu.run({
                     (look.color ? ' ' + P.hexOf(look.color.rgb) + ' ' + look.color.bright + '%' : ' car colour') + (carZones.length ? ', car zones ' + carZones.join(' ') : ''));
             }
 
-            /* ---------- the driving mode ---------- */
+            /* ---------- the driving mode (and the engine's torque, for POWER) ---------- */
             const seenRaw = [];
-            ctx.signals.watch(FES, '1', { statusFESVehicleDynamicSwitchHMI: guard('driving mode', (v) => {
+            // POWER's values: the eDRIVE needle (%), the engine's torque (Nm) and revs, when each came; the light (f)
+            const pw = { drive: 0, recup: 0, at: 0, nm: null, nmAt: 0, rpm: null, rpmAt: 0, f: 0, kw: 0, seen: false, maxKw: 0, maxD: 0, logAt: 0 };
+            ctx.signals.watch(FES, '1', { statusActualValueTorque2: guard('torque', (v) => {
+                // 12 bit, 0.5 Nm a bit, 0 Nm at 2047 (below: engine braking, as 0), 4095 and up: no value (kit car.js)
+                const raw = v && typeof v === 'object' ? v.actualValueTorqueCrankshaft : v;
+                if (typeof raw !== 'number' || raw >= 4095) return;
+                pw.nm = Math.max(0, raw * 0.5 - 1023.5); pw.nmAt = Date.now();
+            }), statusFESVehicleDynamicSwitchHMI: guard('driving mode', (v) => {
                 const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v;
                 if (seenRaw.length < 30 && seenRaw.indexOf(String(raw)) < 0) { seenRaw.push(String(raw)); log.info('driving mode: the car sends ' + JSON.stringify(raw)); }
                 const got = D.modeOf(v);
@@ -191,30 +199,45 @@ mgu.run({
                 if (d > 0 && c > 0) return null;          // both at once (seen parked, the signal not filled): no value
                 return { drive: Math.min(d, 100), recup: Math.min(c, 100) };
             };
-            const pw = { drive: 0, recup: 0, at: 0, f: 0, seen: false, maxD: 0, maxR: 0, logAt: 0 };
+            ctx.signals.watch(CDS, '1', { statusEngineSpeed2: guard('revs', (v) => {
+                const raw = v && typeof v === 'object' ? v.actualValueRPMEngineCrankshaft : v;
+                if (typeof raw !== 'number' || raw >= 65535) return;
+                pw.rpm = raw * 0.25; pw.rpmAt = Date.now();
+            }) }, log).then(guard('revs watch', (s) => { if (s.error) log.warn('revs: ' + s.error); }), (e) => log.warn('revs: ' + e));
             ctx.signals.watch(EFF2, '1', { statusPowerRelativHybrid: guard('power', (x) => {
                 if (!pw.seen) { pw.seen = true; log.info('power: the car sends ' + JSON.stringify(x).slice(0, 300)); }
                 const n = needleOf(x);
                 if (!n) return;
                 pw.drive = n.drive; pw.recup = n.recup; pw.at = Date.now();
-                pw.maxD = Math.max(pw.maxD, n.drive); pw.maxR = Math.max(pw.maxR, n.recup);
+                pw.maxD = Math.max(pw.maxD, n.drive);
             }) }, log).then(guard('power watch', (s) => { if (s.error) log.warn('power: ' + s.error); }), (e) => log.warn('power: ' + e));
-            let powerShown = null;
+            let powerShown = null, kwShown = null;
             setInterval(guard('power tick', () => {
                 const now = Date.now(), p = powerOf(lookFor(looks.set(key()), mode));     // the look on now (its mode's): its POWER
-                const fresh = now - pw.at <= cfg.powerStaleMs, d = fresh ? pw.drive : 0;
-                const target = Math.max(0, Math.min(1, (d - cfg.powerFrom) / (cfg.powerFull - cfg.powerFrom)));
+                // the car's kW now: the engine's (torque x revs) and the e-motor's (the needle's share of its most)
+                const fresh = (at) => now - at <= cfg.powerStaleMs;
+                const eKw = fresh(pw.at) ? pw.drive / 100 * cfg.emotorKw : 0;
+                const gKw = fresh(pw.nmAt) && fresh(pw.rpmAt) && pw.nm !== null && pw.rpm !== null ? pw.nm * pw.rpm / 9549 : 0;
+                // the most to compare with: the whole car's with the engine running, the e-motor's driving on electricity
+                pw.engine = fresh(pw.rpmAt) && pw.rpm !== null && pw.rpm > 300;
+                pw.ref = pw.engine ? cfg.maxKw : cfg.emotorKw;
+                pw.kw = Math.min(pw.ref, eKw + gKw); pw.maxKw = Math.max(pw.maxKw, pw.kw);
+                const share = pw.kw / pw.ref;
+                const target = Math.max(0, Math.min(1, (share - cfg.powerFrom) / (cfg.powerFull - cfg.powerFrom)));
                 const tau = target > pw.f ? cfg.powerUpMs : cfg.powerDownMs;
                 pw.f += (target - pw.f) * (1 - Math.exp(-cfg.powerTickMs / tau));
                 if (pw.f < 0.02 && target === 0) pw.f = 0;           // the last 2 % unseen: off, the lights still again
                 // only over a look of ours (not the car's own colour: switched off, another app, the car left)
                 const ours = get('active') !== false && !othersOn && !away.away();
                 const f = p && p.on && ours ? Math.round(pw.f * 100) / 100 : 0;
-                if (f !== powerShown) { powerShown = f; lights.tint(f ? p.color.rgb : null, f ? p.color.bright : 0, f); if (ui.isVisible('MAIN') && ui0.view === 'power') changed(); }
-                // for setting powerFull: the needle's highest while it moves
+                if (f !== powerShown) { powerShown = f; lights.tint(f ? p.color.rgb : null, f ? p.color.bright : 0, f); }
+                // the POWER page open: its kW and light shown live
+                const live = Math.round(pw.kw) + '/' + pw.ref + '/' + Math.round(pw.f * 100);
+                if (live !== kwShown && ui.isVisible('MAIN') && ui0.view === 'power') { kwShown = live; changed(); }
+                // for checking the range: the most kW in the last 10 s
                 if (now - pw.logAt >= cfg.powerLogMs) {
-                    if (pw.maxD || pw.maxR) log.info('power: needle drive max ' + pw.maxD + ' %, recuperation max ' + pw.maxR + ' %, light ' + Math.round(pw.f * 100) + ' %');
-                    pw.maxD = 0; pw.maxR = 0; pw.logAt = now;
+                    if (pw.maxKw || pw.maxD) log.info('power: max ' + Math.round(pw.maxKw) + ' kW of ' + pw.ref + (pw.engine ? ' (engine on' : ' (electric') + ', eDRIVE needle max ' + pw.maxD + ' %, engine ' + (pw.nm === null ? '-' : Math.round(pw.nm) + ' Nm') + ' at ' + (pw.rpm === null ? '-' : Math.round(pw.rpm)) + ' rpm), light ' + Math.round(pw.f * 100) + ' %');
+                    pw.maxKw = 0; pw.maxD = 0; pw.logAt = now;
                 }
             }), cfg.powerTickMs);
 
@@ -416,7 +439,7 @@ mgu.run({
                     lights: shownLights, lightsFrom: lights.lights.length ? 'car' : 'sample',
                     profile: prof.current(), perProfile: get('perProfile') === true, key: k, names, notice, t: Date.now(),
                     badge: mode ? { text: D.NAMES[mode].toUpperCase(), color: '#4d9fff' } : null,
-                    power: powerOf(look), powerNow: pw.f, needle: Date.now() - pw.at <= cfg.powerStaleMs ? pw.drive : null,
+                    power: powerOf(look), powerNow: pw.f, kw: Math.round(pw.kw), maxKw: pw.ref || cfg.emotorKw, electric: !pw.engine, powerFrom: cfg.powerFrom, powerFull: cfg.powerFull,
                 };
             }
             let drawQueued = false, lastDraw = 0;

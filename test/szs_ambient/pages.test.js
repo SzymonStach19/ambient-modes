@@ -66,7 +66,7 @@ module.exports = [
         const real = cv.text.bind(cv);
         cv.text = (s, x, y, size, c, o) => { seen.add(String(s) + '|' + ((o && o.font) || 'label') + '|' + size); return real(s, x, y, size, c, o); };
         cv.own = true;
-        [model(), model({ view: 'presets' }), model({ view: 'profile' }), model({ view: 'power', powerNow: 0.4, needle: 37 }), model({ edit: 'sportplus' })].forEach((m) => P.draw(0, cv, { accent: '#4d9fff', text: '#ffffff' }, m));
+        [model(), model({ view: 'presets' }), model({ view: 'profile' }), model({ view: 'power', powerNow: 0.4, kw: 120, maxKw: 290 }), model({ edit: 'sportplus' })].forEach((m) => P.draw(0, cv, { accent: '#4d9fff', text: '#ffffff' }, m));
         seen.forEach((k) => {
             const parts = k.split('|'), s = parts[0], f = fonts.get(parts[1], Number(parts[2]) || 16, s);
             Array.from(s).forEach((ch) => assert.ok(f.glyphs[ch.codePointAt(0)], 'no "' + ch + '" in ' + parts[1] + ' for "' + s + '"'));

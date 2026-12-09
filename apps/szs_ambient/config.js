@@ -12,9 +12,12 @@ module.exports = {
     previewMs: 250,               // Przenikanie moving on the cabin picture: a frame this often (screen open only)
     idleMs: 15 * 60000,           // a car that never says its state: not driven nor the app used this long = parked and left
     statusLogMs: 5 * 60000,       // a status line in the log
-    // POWER: the eDRIVE needle (% of the e-motor's power) -> how far the lights go toward the power colour
-    powerFrom: 4,                 // up to this % nothing (cruising)
-    powerFull: 60,                // from this % the power colour whole (to be set from a drive's log: 'power: ...')
+    // POWER: the car's power now (the engine's kW from torque x revs + the e-motor's from the eDRIVE needle) as a share
+    // of its most -> how far the lights go toward the power colour. X5 xDrive45e: 290 kW in all, the e-motor 83 kW.
+    maxKw: 290,
+    emotorKw: 83,                 // the eDRIVE needle at 100 %; the most while the engine is off (driving on electricity)
+    powerFrom: 0.4,               // up to this share nothing (driving on, even briskly) ...
+    powerFull: 0.85,              // ... from this share the power colour whole (near the car's most)
     powerUpMs: 900,               // the light follows a push this fast (time constant) ...
     powerDownMs: 2200,            // ... and settles back slower
     powerTickMs: 200,
