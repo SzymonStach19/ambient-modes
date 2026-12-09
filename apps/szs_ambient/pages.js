@@ -68,6 +68,15 @@ function zoneColor(look, z, t) {
     ls.forEach((l) => { const c = colorAt(look, l, t), k = c === 'car' ? 'car' : c.rgb.join() + '/' + c.bright; count[k] = (count[k] || 0) + 1; by[k] = c; });
     return by[Object.keys(count).sort((a, b) => count[b] - count[a])[0]];
 }
+/** The colour most of the cabin's lights show at t ('car': the car's own). */
+function cabinColor(look, t) {
+    const ls = LIVE.length ? LIVE : Object.keys(REP).map((z) => REP[z]);
+    const count = {}, by = {};
+    ls.forEach((l) => { const c = colorAt(look, l, t), k = c === 'car' ? 'car' : c.rgb.join() + '/' + c.bright; count[k] = (count[k] || 0) + 1; by[k] = c; });
+    const top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+    return top ? by[top] : 'car';
+}
+const hexOrDim = (c) => (c === 'car' || !c ? C.dim : shown(c));
 const zoneHex = (look, z, t) => { const c = zoneColor(look, z, t); return c === 'car' ? '#7a8494' : shown(c); };
 
 /* ---------- small parts ---------- */
@@ -121,10 +130,10 @@ function modeSwitch(cv, x, y, w, h, m) {
     text(cv, 'ONE LOOK', x + half / 2, y + h - 21, 12, on ? C.sub : '#ffffff', 'center', 'bold');
     text(cv, 'BY DRIVE MODE', x + half + half / 2, y + h - 21, 12, on ? '#ffffff' : C.sub, 'center', 'bold');
     const by = y + h - 13, bw = half * 0.5;
-    const c0 = set.base.color ? shown(set.base.color) : C.dim;
+    const c0 = hexOrDim(cabinColor(set.base, m.t));
     cv.roundRect(x + half / 2 - bw / 2, by, bw, 6, 3, c0);
     ['sportplus', 'base', 'electric'].forEach((k, i) => {
-        const lk = k === 'base' ? set.base : set.modes[k] || set.base, c = lk.color ? shown(lk.color) : C.dim;
+        const lk = k === 'base' ? set.base : set.modes[k] || set.base, c = hexOrDim(cabinColor(lk, m.t));
         cv.roundRect(x + half + half / 2 - bw / 2 + i * (bw / 3), by, bw / 3 - 4, 6, 3, c);
     });
     if (cv.target) {
@@ -219,12 +228,14 @@ function lookPage(cv, m) {
     }
     tile(cv, x, yd, 78, 56, p === 'car', (xx, y, s, c) => I.car(cv, xx, y, s, c), a.carColor, 'car', { k: 0.82, label: 'BMW COLOR' });
     // brightness: ten steps between a small and a big sun
+    // its colour: what the slot shows (the whole cabin: what most of its lights show)
+    const cab = m.zone === 'all' && m.part === 'all' ? cabinColor(look, t) : null, barRgb = cab && cab !== 'car' ? cab.rgb : p !== 'car' ? p.rgb : null;
     const bw = 34, bx = RIGHT - 10 * (bw + 4) - 44, lvl = p === 'car' ? 0 : Math.round(p.bright / 10);
     I.sunSmall(cv, bx - 48, yd + 8, 40, p === 'car' ? C.dim : C.sub);
     text(cv, 'BRIGHTNESS', bx, yd + 12, 11, p === 'car' ? C.dim : C.sub, 'left', 'bold');
     for (let i = 1; i <= 10; i++) {
         const sx = bx + (i - 1) * (bw + 4), on = i <= lvl, hgt = 18 + i * 3.4;
-        cv.roundRect(sx, yd + 56 - hgt, bw, hgt, 6, on ? (p !== 'car' ? shown({ rgb: p.rgb, bright: 100 }) : C.dim) : C.raised);
+        cv.roundRect(sx, yd + 56 - hgt, bw, hgt, 6, on ? (p !== 'car' ? shown({ rgb: barRgb, bright: 100 }) : C.dim) : C.raised);
         if (p !== 'car' && cv.target) cv.target(sx, yd, bw, 56, () => a.bright(i * 10), 'bright:' + i, 6);
     }
     I.sunBig(cv, RIGHT - 42, yd + 6, 44, p === 'car' ? C.dim : C.sub);
@@ -302,7 +313,7 @@ function profilePage(cv, m) {
     cv.roundRect(X0, TOP + 18, 420, 150, 20, C.card);
     I.person(cv, X0 + 24, TOP + 40, 100, m.key === 'shared' ? C.sub : C.sel);
     text(cv, p ? nameOf(p.name, p.id, p.guest) : '-', X0 + 140, TOP + 100, 30, C.text, 'left', 'bold');
-    swatch(cv, X0 + 160, TOP + 134, 12, m.set.base.color || 'car');
+    swatch(cv, X0 + 160, TOP + 134, 12, cabinColor(m.set.base, m.t));
     // one set for everybody, or one for each driver
     tile(cv, X0 + 450, TOP + 18, 150, 150, !m.perProfile, (x, y, s, c) => I.people(cv, x, y, s, c), () => { if (m.perProfile) a.perProfile(); }, 'per:0', { k: 0.6, label: 'SAME FOR ALL' });
     tile(cv, X0 + 612, TOP + 18, 150, 150, m.perProfile, (x, y, s, c) => I.person(cv, x, y, s, c), () => { if (!m.perProfile) a.perProfile(); }, 'per:1', { k: 0.6, label: 'EACH DRIVER' });
@@ -314,7 +325,7 @@ function profilePage(cv, m) {
         const x = X0 + i * 200, y = TOP + 200;
         cv.roundRect(x, y, 186, 120, 18, n.key === m.key ? alpha(C.sel, 0.2) : C.raised);
         if (n.key === m.key) cv.strokeRoundRect(x, y, 186, 120, 18, 2, C.sel);
-        swatch(cv, x + 93, y + 44, 22, n.color || 'car');
+        swatch(cv, x + 93, y + 44, 22, n.look ? cabinColor(n.look, m.t) : n.color || 'car');
         text(cv, nameOf(n.name, n.key), x + 93, y + 100, 18, C.text, 'center', 'bold');
     });
     // back to the start colours: twice

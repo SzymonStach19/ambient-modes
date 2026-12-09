@@ -360,7 +360,7 @@ mgu.run({
                 else if (get('active') === false) notice = { text: 'Sterowanie światłem wyłączone w Ustawieniach: świeci kolor auta' };
                 else if (away.away()) notice = { text: 'Auto zamknięte / uśpione: świeci kolor auta' };
                 else if (lights.state === 'none') notice = { text: 'Moduły świateł nie odpowiadają (auto uśpione?): spróbuję ponownie' };
-                const names = looks.names().map((n) => { const s = looks.set(n.key); return { key: n.key, name: n.name, color: s.base.color }; });
+                const names = looks.names().map((n) => { const s = looks.set(n.key); return { key: n.key, name: n.name, color: s.base.color, look: s.base }; });
                 return {
                     act: acts, set, look, edit: ui0.edit, inherits: ui0.edit !== 'base' && !set.modes[ui0.edit], view: ui0.view,
                     zone: ui0.zone, part: ui0.part, list: ui0.list, page: ui0.page, paint: pick, own: ui0.zone !== 'all' || ui0.part !== 'all' ? !!ownOf(look) : true,

@@ -118,4 +118,19 @@ module.exports = [
         assert.ok(row.indexOf('#ff0000') >= 0, 'the dash red in the strip: ' + row.join(' '));
         assert.ok(row.some((c) => c !== '#ff0000' && c !== '#4a5260'), 'the other zones in their colour');
     }],
+    ['the driver page and the brightness show what the lights show, not an old cabin colour', () => {
+        const set = Object.assign(L.defaultSet(), { modesOn: false });
+        sample().forEach((l) => { set.base.lights[L.lightId(l)] = { rgb: [255, 0, 0], bright: 100, anim: 'solid' }; });   // every light red, the cabin colour still blue
+        const cols = (m) => {
+            const out = [], r = new Recorder(1600, 520);
+            ['circle', 'roundRect', 'fillRect'].forEach((f) => { const g = r[f].bind(r); r[f] = (...a) => { out.push(String(a[a.length - 1]).toLowerCase()); return g(...a); }; });
+            P.draw(0, r, { accent: '#4d9fff' }, m);
+            return out;
+        };
+        assert.ok(cols(model({ view: 'profile', set, look: set.base, lights: sample(), lightsFrom: 'car' })).indexOf('#ff0000') >= 0, 'the driver page red');
+        const bars = [], r = new Recorder(1600, 520), g = r.roundRect.bind(r);
+        r.roundRect = (x, y, w, h, rad, c) => { if (w === 34) bars.push(String(c).toLowerCase()); return g(x, y, w, h, rad, c); };
+        P.draw(0, r, { accent: '#4d9fff' }, model({ set, look: set.base, lights: sample(), lightsFrom: 'car', paint: L.cabinPaint(set.base) }));
+        assert.ok(bars.indexOf('#ff0000') >= 0, 'the brightness bars red: ' + bars.join(' '));
+    }],
 ];
