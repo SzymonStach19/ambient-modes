@@ -224,23 +224,23 @@ function lookPage(cv, m) {
     const seq = anim === 'cycle' ? p.colors || [] : null;
     SWATCHES.forEach((rgb, i) => {
         const sx = X0 + (i % cols) * (sw + 8), sy = ye + Math.floor(i / cols) * (sh + 8);
-        const at = seq ? seq.findIndex((c) => same(c, rgb)) : -1;
+        const at = seq ? seq.findIndex((c) => same(c, rgb)) : -1, times = seq ? seq.filter((c) => same(c, rgb)).length : 0;
         const on = seq ? at >= 0 : p !== 'car' && same(p, rgb);
         if (on) cv.roundRect(sx - 3, sy - 3, sw + 6, sh + 6, 12, '#ffffff');
         cv.roundRect(sx, sy, sw, sh, 10, hexOf(rgb));
-        if (at >= 0) { cv.circle(sx + sw - 13, sy + 13, 10, '#000000'); text(cv, at + 1, sx + sw - 13, sy + 18, 13, '#ffffff', 'center', 'bold'); }
+        if (at >= 0) { cv.circle(sx + sw - 13, sy + 13, 10, '#000000'); text(cv, times > 1 ? 'x' + times : at + 1, sx + sw - 13, sy + 18, 13, '#ffffff', 'center', 'bold'); }
         if (cv.target) cv.target(sx, sy, sw, sh, () => a.color(rgb), 'sw:' + i, 10);
     });
     if (seq) {
-        const ys = ye + 2 * (sh + 8) + 2, sw2 = SPAN - 60;
-        if (seq.length >= 2) {
-            const n = 60;
-            for (let i = 0; i < n; i++) {
-                const v = S.lightAt({ kind: 'cycle', colors: seq, upper: seq[0], speed: 2 }, { y: 0 }, i / n * seq.length * 5000);
-                cv.fillRect(X0 + i * sw2 / n, ys, Math.ceil(sw2 / n) + 1, 24, shown(v));
-            }
-        } else cv.roundRect(X0, ys, sw2, 24, 8, C.raised);
-        seq.forEach((c, i) => text(cv, i + 1, X0 + (i + 0.5) * sw2 / Math.max(seq.length, 1), ys + 18, 14, '#000000', 'center', 'bold'));
+        // the cycle in order: a chip for each colour (a tap takes that one out)
+        const ys = ye + 2 * (sh + 8) + 2, sw2 = SPAN - 60, n = Math.max(seq.length, 1), cw2 = sw2 / n;
+        if (!seq.length) cv.roundRect(X0, ys, sw2, 24, 8, C.raised);
+        seq.forEach((c, i) => {
+            const cx = X0 + i * cw2, light = c.rgb[0] + c.rgb[1] * 1.4 > 330;
+            cv.roundRect(cx + 2, ys, cw2 - 4, 24, 8, hexOf(c.rgb));
+            text(cv, (i + 1) + '  x', cx + cw2 / 2, ys + 18, 13, light ? '#000000' : '#ffffff', 'center', 'bold');
+            if (cv.target) cv.target(cx + 2, ys, cw2 - 4, 24, () => a.dropColor(i), 'drop:' + i, 8);
+        });
         tile(cv, RIGHT - 52, ys - 6, 52, 34, false, (xx, y, s, c) => I.trash(cv, xx, y, s, c), a.clearColors, 'clear', { k: 1 });
     }
 }

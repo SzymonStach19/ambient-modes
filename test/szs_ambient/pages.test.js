@@ -49,7 +49,7 @@ module.exports = [
         const r = new Recorder(1600, 520);
         P.draw(0, r, { accent: '#4d9fff' }, model({ zone: 'front', list: 'front', paint: { rgb: [255, 0, 0], bright: 100, anim: 'cycle', colors: [RED, YEL], speed: 3 } }));
         const keys = keysOf(r), at = (k) => keys.indexOf(k);
-        ['view:look', 'modesOn:0', 'edit:base', 'edit:sportplus', 'zone:all', 'zone:roof', 'part:lower', 'light:', 'zoneReset', 'anim:cycle', 'speed:3', 'car', 'bright:10', 'sw:0', 'sw:31', 'clear']
+        ['view:look', 'modesOn:0', 'edit:base', 'edit:sportplus', 'zone:all', 'zone:roof', 'part:lower', 'light:', 'zoneReset', 'anim:cycle', 'speed:3', 'car', 'bright:10', 'sw:0', 'sw:31', 'drop:0', 'drop:1', 'clear']
             .reduce((prev, k) => { assert.ok(at(k) > prev, k + ' after the one before it: ' + keys); return at(k); }, -1);
         // the sample's lights are not the car's: shown, not picked
         const r2 = new Recorder(1600, 520);

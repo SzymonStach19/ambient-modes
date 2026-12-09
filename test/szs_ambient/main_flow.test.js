@@ -119,9 +119,13 @@ module.exports = [
         [[255, 0, 0], [255, 80, 0], [255, 230, 0]].forEach((c) => m().act.color(c));
         await wait(20);
         assert.deepStrictEqual(m().set.modes.hybrid.colors.map((c) => c.rgb), [[255, 0, 0], [255, 80, 0], [255, 230, 0]]);
-        m().act.color([255, 80, 0]);                       // a tap on one in the cycle takes it out
+        m().act.color([255, 0, 0]);                        // the same colour again: added again (shows longer)
         await wait(20);
-        assert.strictEqual(m().set.modes.hybrid.colors.length, 2);
+        assert.deepStrictEqual(m().set.modes.hybrid.colors.map((c) => c.rgb), [[255, 0, 0], [255, 80, 0], [255, 230, 0], [255, 0, 0]]);
+        m().act.dropColor(3);                              // a tap on one in the cycle row takes that one out
+        m().act.dropColor(1);
+        await wait(20);
+        assert.deepStrictEqual(m().set.modes.hybrid.colors.map((c) => c.rgb), [[255, 0, 0], [255, 230, 0]]);
         h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', 'PHEV_HYBRID_ECO');
         await wait(300);
         assert.strictEqual(m().mode, 'hybrid');

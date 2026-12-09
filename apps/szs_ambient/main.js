@@ -260,14 +260,14 @@ mgu.run({
                 page: (d) => { ui0.page = Math.max(0, ui0.page + d); changed(); },
                 light: (id) => { ui0.zone = ui0.zone === 'light:' + id ? ui0.list : 'light:' + id; changed(); },
                 part: (p) => { ui0.part = p; changed(); },
-                // a colour: the slot's colour; in Przenikanie a tap adds it to the slot's colours, a tap on one there takes it out
+                // a colour: the slot's colour; in Przenikanie a tap adds it to the end of the slot's colours (the same one
+                // again too: it then shows longer), dropColor(i) takes one out
                 color: edit('color', (lk, rgb) => { const own = !!ownOf(lk); paint(lk, (p) => {
                     const q = p === 'car' ? fresh() : p;
                     if (q.anim === 'cycle') {
                         // a slot cycling only by the rest of the look starts a cycle of its own: its first colour this one
-                        const cs = own && q.colors ? q.colors : [], at = cs.findIndex((x) => sameRgb(x, rgb));
-                        if (at >= 0) cs.splice(at, 1);
-                        else if (cs.length < MAX_COLORS) cs.push({ rgb, bright: q.bright });
+                        const cs = own && q.colors ? q.colors : [];
+                        if (cs.length < MAX_COLORS) cs.push({ rgb, bright: q.bright });
                         q.colors = cs;
                         if (cs.length) q.rgb = cs[0].rgb;
                         return q;
@@ -294,6 +294,12 @@ mgu.run({
                     return q;
                 }); }),
                 speed: edit('speed', (lk, speed) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { speed })))),
+                dropColor: edit('drop colour', (lk, i) => paint(lk, (p) => {
+                    if (p === 'car' || !p.colors || !p.colors[i]) return undefined;
+                    p.colors.splice(i, 1);
+                    if (p.colors.length) p.rgb = p.colors[0].rgb;
+                    return p;
+                })),
                 clearColors: edit('clear colours', (lk) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { colors: [] })))),
                 // the presets: the look edited saved whole (every zone's and light's colour, the animation), put back on
                 // the look edited, taken away
