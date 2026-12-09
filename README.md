@@ -20,8 +20,13 @@ Opcjonalnie każdy profil kierowcy BMW ma swoje kolory. Menu obsługuje się iko
   potem linie, podświetlenie albo oba, a na końcu ponumerowane pojedyncze listwy, które auto naprawdę zgłosiło.
   Drugie dotknięcie listwy wraca do całej strefy. Strzałka w tył zabiera strefie, części albo listwie własny kolor.
   Listwy dodają się same, takie jakie auto poda (np. dach panoramiczny).
-- **Efekt osobno dla każdej strefy:** stały, oddech albo przenikanie, z tempem (1–3 strzałki). Strefa bez własnego
-  efektu bierze go z całej kabiny.
+- **Efekt osobno dla każdej strefy:** stały albo przenikanie, z tempem (1–3 strzałki), a do każdego z nich
+  przełącznik BREATHE (oddech: łagodnie 65–100 % jasności, ok. 14 s na oddech). Strefa bez własnego efektu bierze go
+  z całej kabiny.
+- **POWER (gaz):** dla każdego trybu jazdy osobno. Włączasz i wybierasz kolor, a przy przyspieszaniu światła płynnie
+  (ok. 1 s w górę, 2 s z powrotem) przechodzą z Twoich ustawień w ten kolor, tym mocniej, im większa moc wskazówki
+  eDRIVE. Przy spokojnej jeździe nic się nie zmienia. W logu co 10 s zapisuje się najwyższa wartość wskazówki
+  (`power: needle drive max ...`), z której da się ustawić zakres.
 - **Kolor:** 32 próbki (24 odcienie co 15° i 8 bieli i pasteli), jasność na pasku 10 stopni między słoneczkami,
   oraz kafelek z autem, czyli kolor z menu BMW. Przy przenikaniu dotknięcie próbki dodaje ją do paska kolorów
   (do 8 kolorów), a kosz go czyści.
@@ -39,6 +44,7 @@ oddech.
 
 ![Stały wygląd](docs/3-staly.png) ![Profil](docs/4-profil.png)
 ![Zestawy](docs/5-zestawy.png) ![Przenikanie](docs/2-przenikanie.png)
+![POWER](docs/7-power.png)
 
 ## Poprawione dekodowanie trybów (PHEV)
 

@@ -205,4 +205,11 @@ module.exports = [
         assert.strictEqual(L2.names()[0].name, 'Szymon');
         assert.ok(!fs.existsSync(file + '.bad'));
     }],
+    ['POWER is each look\'s: off with red at first, kept as set, an old look without it off', () => {
+        assert.deepStrictEqual(L.powerOf(L.defaultSet().base), { on: false, color: { rgb: [255, 0, 0], bright: 100 } });
+        const s = L.cleanSet({ base: {}, modes: { sport: { power: { on: true, color: { rgb: [0, 255, 0], bright: 60 } } } } });
+        assert.deepStrictEqual(s.modes.sport.power, { on: true, color: { rgb: [0, 255, 0], bright: 60 } });
+        assert.strictEqual(L.powerOf(s.base).on, false);
+        assert.strictEqual(L.cleanLook({}).power, undefined);
+    }],
 ];

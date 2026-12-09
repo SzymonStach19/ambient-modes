@@ -35,6 +35,7 @@ const shots = [
     ['3-staly', { look: set.base, paint: paintOf(set.base, 'all', 'all'), set: Object.assign({}, set, { modesOn: false }) }],
     ['4-profil', { view: 'profile', look: set.base, paint: 'car' }],
     ['5-zestawy', { view: 'presets', look: set.base, paint: 'car' }],
+    ['7-power', { view: 'power', look: set.base, paint: 'car', power: { on: true, color: { rgb: [255, 40, 0], bright: 100 } }, powerNow: 0.45, needle: 31 }],
     ['6-listwa', { zone: 'light:1.8', list: 'front', look: set.base, paint: L.colourOf(set.base, sample()[13], Z.zoneOf, S.partOf(sample()[13])) }],
 ];
 shots.forEach((s) => {

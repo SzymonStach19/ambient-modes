@@ -2,7 +2,7 @@
   "id": "szs_ambient",
   "title": "Ambient",
   "description": "Oświetlenie ambientowe w dowolnym kolorze, osobno dla każdej strefy (deska, drzwi, konsola, podłoga, dach) i z osobnym efektem dla każdej strefy. Menu z ikon. Jeden wygląd na stałe albo osobny dla każdego trybu jazdy, także hybrydowych (Sport+, Sport, Sport Individual, Hybrid, Electric, Adaptive), z płynnym przejściem, przenikanie do 8 kolorów, zestawy i opcjonalnie osobne kolory dla każdego profilu kierowcy BMW",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "mguAppStartType": "autostart",
   "vendor": "custom",
   "loggingId": "OAAB",
@@ -29,6 +29,10 @@
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs",
       "_optional": "driving: the car is in use (for a car that does not say its state)"
+    },
+    "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
+      "statusPowerRelativHybrid": "rs",
+      "_optional": "POWER: the eDRIVE needle (plug-in hybrids): the lights toward the power colour as the car pulls (without it POWER does nothing)"
     }
   },
   "screens": [

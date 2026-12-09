@@ -54,18 +54,21 @@ let decorLower = false;
 function setDecor(v) { decorLower = v === 'lower'; }
 const partOf = (light) => (light.part === 'upper' && decorLower && /\bdecor\b/i.test(light.name || '') ? 'lower' : light.part);
 
+/*
+ * Breathing, as a share of the brightness: long and shallow. The car takes ~1.5 whole-cabin frames a second, so every
+ * frame is a step; 65..100 % over 14 s (MEDIUM; ~7.7 s FAST, ~22 s SLOW) keeps each step to ~2 % at most (it was
+ * 25..100 % over 8 s, and before 12..100 % over 4 s: big jumps).
+ */
+const breath = (t, k) => 0.65 + 0.35 * (0.5 - 0.5 * Math.cos(2 * Math.PI * t / (14000 * k)));
+
 /** What a light shows: the scene, the light ({ part, name, y }), t ms since the scene started. */
 function lightAt(scene, light, t) {
     // (szs_ambient: a zone with its own colour, scene.pick(light) -> { rgb, bright } or null for the scene's)
     const own = (scene.pick && scene.pick(light)) || scene[partOf(light) === 'upper' ? 'upper' : 'lower'] || scene.upper;
     const base = scene.upper, k = PERIOD[scene.speed] || 1;
     switch (scene.kind) {
-    case 'breathing': {
-        // slow and not too deep: the car takes ~1.5 whole-cabin frames a second, so a breath of 8 s (Średnio) is ~12
-        // steps, each a small one (4 s down to 12 % was ~6 steps, big jumps)
-        const f = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / (8000 * k));
-        return { rgb: own.rgb, bright: Math.round(own.bright * (0.25 + 0.75 * f)) };
-    }
+    case 'breathing':
+        return { rgb: own.rgb, bright: Math.round(own.bright * breath(t, k)) };
     case 'rainbow':
         return { rgb: hsv((t / (12000 * k) * 360) % 360, 1, 1), bright: base.bright };
     case 'fade': {
@@ -88,11 +91,12 @@ function lightAt(scene, light, t) {
     case 'cycle': {
         // (szs_ambient) the driver's own colours one after the other, each flowing into the next, round and round:
         // scene.colors [{ rgb, bright } x 2..5], each held and blended over 5 s (speed 1: x1.6, 3: x0.55)
-        const cs = scene.colors && scene.colors.length ? scene.colors : [own];
-        if (cs.length === 1) return cs[0];
+        // (scene.breathe: breathing over it as well)
+        const cs = scene.colors && scene.colors.length ? scene.colors : [own], br = scene.breathe ? breath(t, k) : 1;
+        if (cs.length === 1) return { rgb: cs[0].rgb, bright: Math.round(cs[0].bright * br) };
         const step = 5000 * k, pos = (t / step) % cs.length, i = Math.floor(pos), f0 = pos - i;
         const f = 0.5 - 0.5 * Math.cos(Math.PI * f0), a = cs[i], b = cs[(i + 1) % cs.length];
-        return { rgb: mix(a.rgb, b.rgb, f), bright: Math.round(a.bright + (b.bright - a.bright) * f) };
+        return { rgb: mix(a.rgb, b.rgb, f), bright: Math.round((a.bright + (b.bright - a.bright) * f) * br) };
     }
     case 'blend': {
         // (szs_ambient) from what the light showed (scene.from(light)) to the next look's colour, eased, once

@@ -147,7 +147,7 @@ const ZONE_LABEL = { all: 'WHOLE CABIN', dash: 'DASH', front: 'FRONT DOORS', rea
 const SPEED_LABEL = { 1: 'SLOW', 2: 'MEDIUM', 3: 'FAST' };
 
 /* ---------- the rail ---------- */
-const VIEWS = [['look', I.bulb, 'LIGHT'], ['presets', I.bookmark, 'SAVED'], ['profile', I.person, 'DRIVER']];
+const VIEWS = [['look', I.bulb, 'LIGHT'], ['presets', I.bookmark, 'SAVED'], ['profile', I.person, 'DRIVER'], ['power', I.bolt, 'POWER']];
 function rail(cv, m) {
     VIEWS.forEach((v, i) => tile(cv, 16, TOP + 18 + i * 92, 76, 80, m.view === v[0], (x, y, s, c) => v[1](cv, x, y, s, c), () => m.act.view(v[0]), 'view:' + v[0], { k: 0.62, label: v[2] }));
     cv.fillRect(106, TOP + 16, 1, H - TOP - 32, C.line);
@@ -155,9 +155,9 @@ function rail(cv, m) {
 
 /* ---------- the light ---------- */
 const X0 = 124, RIGHT = W - M, SPAN = RIGHT - X0;
-function lookPage(cv, m) {
+/** One look always, or by driving mode, and which look is edited (LIGHT and POWER). */
+function lookHeader(cv, m) {
     const a = m.act, t = m.t, set = m.set;
-    // 1. one look always, or by driving mode; which look
     const ya = TOP + 14;
     modeSwitch(cv, X0, ya, 250, 66, m);
     const mx = X0 + 266;
@@ -183,6 +183,11 @@ function lookPage(cv, m) {
         text(cv, 'SAME IN EVERY MODE', mx + 70, ya + 22, 12, C.sub, 'left', 'bold');
         strip(cv, mx + 70, ya + 32, RIGHT - mx - 94, 14, set.base, t);
     }
+}
+function lookPage(cv, m) {
+    const a = m.act, t = m.t;
+    // 1. one look always, or by driving mode; which look
+    lookHeader(cv, m);
     const look = m.look;
 
     // 2. where: the zones as maps, then the lines / the lit trim, and every light of the zone
@@ -218,10 +223,14 @@ function lookPage(cv, m) {
     // 3. the effect, its speed, the car's own colour; the brightness
     const yd = TOP + 260, p = m.paint, anim = p === 'car' ? null : p.anim;
     const cyc = p !== 'car' && p.colors && p.colors.length >= 2 ? p.colors.slice(0, 3).map(shown) : null;
-    [['solid', I.solid, 'SOLID'], ['breathing', I.breathe, 'BREATHE'], ['cycle', I.cycle, 'CYCLE']].forEach((e, i) => {
-        tile(cv, X0 + i * 86, yd, 78, 56, anim === e[0], (x, y, s, c) => e[1](cv, x, y, s, c, e[0] === 'cycle' ? cyc : null), () => a.anim(e[0]), 'anim:' + e[0], { k: 0.82, label: e[2] });
+    // SOLID or CYCLE, and BREATHE on / off over either
+    const breathing = anim === 'breathing' || (anim === 'cycle' && !!p.breathe);
+    [['solid', I.solid, 'SOLID'], ['cycle', I.cycle, 'CYCLE']].forEach((e, i) => {
+        const sel = e[0] === 'solid' ? anim === 'solid' || anim === 'breathing' : anim === e[0];
+        tile(cv, X0 + i * 86, yd, 78, 56, sel, (x, y, s, c) => e[1](cv, x, y, s, c, e[0] === 'cycle' ? cyc : null), () => a.anim(e[0]), 'anim:' + e[0], { k: 0.82, label: e[2] });
     });
-    let x = X0 + 3 * 86 + 18;
+    tile(cv, X0 + 2 * 86 + 10, yd, 78, 56, breathing, (x, y, s, c) => I.breathe(cv, x, y, s, c), a.breathe, 'breathe', { k: 0.82, label: breathing ? 'BREATHE ON' : 'BREATHE' });
+    let x = X0 + 3 * 86 + 28;
     if (anim && anim !== 'solid') {
         [1, 2, 3].forEach((sp) => { tile(cv, x, yd, 64, 56, p.speed === sp, (xx, y, s, c) => I.chevrons(cv, xx, y, s, c, sp), () => a.speed(sp), 'speed:' + sp, { k: 0.8, label: SPEED_LABEL[sp] }); x += 72; });
         x += 18;
@@ -334,6 +343,53 @@ function profilePage(cv, m) {
     if (arm) cv.strokeRoundRect(RIGHT - 120, H - 140, 120, 100, 16, 3, C.bad);
 }
 
+/* ---------- POWER ---------- */
+/**
+ * The lights go toward one colour as the car pulls (the eDRIVE needle), smoothly, over whatever look is on: on / off,
+ * that colour (the same 32 swatches), its brightness, and a live bar: the look's colour -> the power colour, filled as
+ * far as the light goes now.
+ */
+function powerPage(cv, m) {
+    const a = m.act, pw = m.power || { on: false, color: { rgb: [255, 0, 0], bright: 100 } }, on = !!pw.on;
+    // which look (EVERYDAY or a drive mode): its own POWER
+    lookHeader(cv, m);
+    // on / off
+    const y0 = TOP + 96;
+    tile(cv, X0, y0, 150, 84, !on, (x, y, s, c) => I.solid(cv, x, y, s, c), () => a.powerOn(false), 'power:0', { k: 0.5, label: 'OFF' });
+    tile(cv, X0 + 162, y0, 150, 84, on, (x, y, s, c) => I.bolt(cv, x, y, s, c), () => a.powerOn(true), 'power:1', { k: 0.6, label: 'ON' });
+    // what it does, and now: from the look's colour to the power colour, as far as the light goes
+    const bx = X0 + 340, bw = RIGHT - bx, from = cabinColor(m.look, m.t), to = pw.color;
+    text(cv, 'ACCELERATE  =  THIS COLOR', bx, y0 + 14, 14, on ? C.text : C.sub, 'left', 'bold');
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+        const f = i / (n - 1), c = from === 'car' ? to : { rgb: S.mix(from.rgb, to.rgb, f), bright: from.bright + (to.bright - from.bright) * f };
+        cv.fillRect(bx + i * bw / n, y0 + 28, Math.ceil(bw / n) + 1, 24, on ? shown(c) : alpha(shown(c), 0.35));
+    }
+    const live = m.edit === 'base' ? !m.set.modesOn || !m.mode || !m.set.modes[m.mode] : m.edit === m.mode;   // this look is on now
+    const fx = bx + bw * Math.max(0, Math.min(1, live && on ? m.powerNow || 0 : 0));
+    cv.roundRect(fx - 3, y0 + 22, 6, 36, 3, '#ffffff');
+    text(cv, m.needle == null ? 'eDRIVE  -' : 'eDRIVE  ' + Math.round(m.needle) + ' %', bx, y0 + 76, 13, C.sub, 'left', 'bold');
+    text(cv, live ? 'LIGHT  ' + Math.round((on ? m.powerNow || 0 : 0) * 100) + ' %' : 'NOT ON NOW', RIGHT, y0 + 76, 13, C.sub, 'right', 'bold');
+    // its brightness
+    const yd = TOP + 196, sbw = 34, sx0 = X0 + 60;
+    I.sunSmall(cv, X0, yd + 8, 40, C.sub);
+    const lvl = Math.round(to.bright / 10);
+    for (let i = 1; i <= 10; i++) {
+        const sx = sx0 + (i - 1) * (sbw + 4), hgt = 18 + i * 3.4;
+        cv.roundRect(sx, yd + 56 - hgt, sbw, hgt, 6, i <= lvl ? shown({ rgb: to.rgb, bright: 100 }) : C.raised);
+        if (cv.target) cv.target(sx, yd, sbw, 56, () => a.powerBright(i * 10), 'pbright:' + i, 6);
+    }
+    I.sunBig(cv, sx0 + 10 * (sbw + 4) + 6, yd + 6, 44, C.sub);
+    // its colour
+    const ye = TOP + 272, cols = 16, sw = (SPAN - (cols - 1) * 8) / cols, sh = 46;
+    SWATCHES.forEach((rgb, i) => {
+        const sx = X0 + (i % cols) * (sw + 8), sy = ye + Math.floor(i / cols) * (sh + 10);
+        if (same(to, rgb)) cv.roundRect(sx - 3, sy - 3, sw + 6, sh + 6, 12, '#ffffff');
+        cv.roundRect(sx, sy, sw, sh, 10, hexOf(rgb));
+        if (cv.target) cv.target(sx, sy, sw, sh, () => a.powerColor(rgb), 'psw:' + i, 10);
+    });
+}
+
 function banner(cv, m) {
     if (!m.notice) return;
     const w = W - 2 * M;
@@ -349,6 +405,7 @@ function draw(tab, cv, theme, m) {
     rail(cv, m);
     if (m.view === 'presets') presetsPage(cv, m);
     else if (m.view === 'profile') profilePage(cv, m);
+    else if (m.view === 'power') powerPage(cv, m);
     else lookPage(cv, m);
     banner(cv, m);
     G.frame(cv, t, TABS, 0, [m.badge]);

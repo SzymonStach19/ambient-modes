@@ -125,6 +125,12 @@ const I = {
         cv.line(x + s * 0.2, y + s * 0.5, x + s * 0.8, y + s * 0.5, w, c);
     },
     /** saved looks: a bookmark */
+    /** a lightning bolt (POWER) */
+    bolt(cv, x, y, s, c) {
+        const P = (a, b) => [x + s * a, y + s * b];
+        cv.quad([P(0.64, 0.04), P(0.2, 0.58), P(0.5, 0.58), P(0.56, 0.42)], c);
+        cv.quad([P(0.56, 0.42), P(0.5, 0.58), P(0.36, 0.96), P(0.8, 0.42)], c);
+    },
     bookmark(cv, x, y, s, c) {
         cv.quad([[x + s * 0.28, y + s * 0.14], [x + s * 0.5, y + s * 0.14], [x + s * 0.5, y + s * 0.66], [x + s * 0.28, y + s * 0.86]], c);
         cv.quad([[x + s * 0.5, y + s * 0.14], [x + s * 0.72, y + s * 0.14], [x + s * 0.72, y + s * 0.86], [x + s * 0.5, y + s * 0.66]], c);

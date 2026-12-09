@@ -12,4 +12,12 @@ module.exports = {
     previewMs: 250,               // Przenikanie moving on the cabin picture: a frame this often (screen open only)
     idleMs: 15 * 60000,           // a car that never says its state: not driven nor the app used this long = parked and left
     statusLogMs: 5 * 60000,       // a status line in the log
+    // POWER: the eDRIVE needle (% of the e-motor's power) -> how far the lights go toward the power colour
+    powerFrom: 4,                 // up to this % nothing (cruising)
+    powerFull: 60,                // from this % the power colour whole (to be set from a drive's log: 'power: ...')
+    powerUpMs: 900,               // the light follows a push this fast (time constant) ...
+    powerDownMs: 2200,            // ... and settles back slower
+    powerTickMs: 200,
+    powerStaleMs: 3000,           // no needle this long: as 0
+    powerLogMs: 10000,            // while the needle moves: its highest in this time, in the log
 };

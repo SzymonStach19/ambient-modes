@@ -22,7 +22,7 @@ const D = require('./drive');
 const Z = require('./zones');
 const S = require('./scenes');
 const P = require('./pages');
-const { createLooks, lookFor, sceneOf, colourOf, cabinPaint, slotPaint, lightId, blendTo, MAX_COLORS, MAX_PRESETS } = require('./looks');
+const { powerOf, createLooks, lookFor, sceneOf, colourOf, cabinPaint, slotPaint, lightId, blendTo, MAX_COLORS, MAX_PRESETS } = require('./looks');
 const { createProfile } = require('./profiles');
 const { othersWrite } = require('./others');
 const { gate } = require('./gate');
@@ -35,6 +35,7 @@ const SESSION = 'de.bmw.infotainment.personalization.SessionManager';
 const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
 const CONDITION = 'de.bmw.infrastructure.VehicleCondition', LIFECYCLE = 'de.bmw.infotainment.lifecycle.lifecycle.Lifecycle';
 const VEHICLE2 = 'de.bmw.infotainment.vehicle.Vehicle2';
+const EFF2 = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2';
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
 mgu.run({
@@ -175,6 +176,48 @@ mgu.run({
             setInterval(guard('idle', () => { if (away.tick()) awayChanged('not driven nor used for ' + cfg.idleMs / 60000 + ' min'); }), 30000);
             const used = () => { if (away.active()) awayChanged('the app used'); };
 
+            /* ---------- POWER: toward the power colour as the car pulls ---------- */
+            // the eDRIVE needle: { displayActualValuePowerRelativeDrivingElectric (% drive), ...Recuperation (% charge) },
+            // the value itself or in the first record of a list; 255 no value
+            const needleOf = (x) => {
+                let r = x && typeof x === 'object' ? x : null;
+                if (r && r.displayActualValuePowerRelativeDrivingElectric === undefined) {
+                    const k = Object.keys(r).filter((q) => Array.isArray(r[q]) && r[q][0] && typeof r[q][0] === 'object')[0];
+                    r = k ? r[k][0] : null;
+                }
+                if (!r) return null;
+                const d = r.displayActualValuePowerRelativeDrivingElectric, c = r.displayActualValuePowerRelativeRecuperation;
+                if (typeof d !== 'number' || typeof c !== 'number' || d < 0 || c < 0 || d > 254 || c > 254) return null;
+                if (d > 0 && c > 0) return null;          // both at once (seen parked, the signal not filled): no value
+                return { drive: Math.min(d, 100), recup: Math.min(c, 100) };
+            };
+            const pw = { drive: 0, recup: 0, at: 0, f: 0, seen: false, maxD: 0, maxR: 0, logAt: 0 };
+            ctx.signals.watch(EFF2, '1', { statusPowerRelativHybrid: guard('power', (x) => {
+                if (!pw.seen) { pw.seen = true; log.info('power: the car sends ' + JSON.stringify(x).slice(0, 300)); }
+                const n = needleOf(x);
+                if (!n) return;
+                pw.drive = n.drive; pw.recup = n.recup; pw.at = Date.now();
+                pw.maxD = Math.max(pw.maxD, n.drive); pw.maxR = Math.max(pw.maxR, n.recup);
+            }) }, log).then(guard('power watch', (s) => { if (s.error) log.warn('power: ' + s.error); }), (e) => log.warn('power: ' + e));
+            let powerShown = null;
+            setInterval(guard('power tick', () => {
+                const now = Date.now(), p = powerOf(lookFor(looks.set(key()), mode));     // the look on now (its mode's): its POWER
+                const fresh = now - pw.at <= cfg.powerStaleMs, d = fresh ? pw.drive : 0;
+                const target = Math.max(0, Math.min(1, (d - cfg.powerFrom) / (cfg.powerFull - cfg.powerFrom)));
+                const tau = target > pw.f ? cfg.powerUpMs : cfg.powerDownMs;
+                pw.f += (target - pw.f) * (1 - Math.exp(-cfg.powerTickMs / tau));
+                if (pw.f < 0.02 && target === 0) pw.f = 0;           // the last 2 % unseen: off, the lights still again
+                // only over a look of ours (not the car's own colour: switched off, another app, the car left)
+                const ours = get('active') !== false && !othersOn && !away.away();
+                const f = p && p.on && ours ? Math.round(pw.f * 100) / 100 : 0;
+                if (f !== powerShown) { powerShown = f; lights.tint(f ? p.color.rgb : null, f ? p.color.bright : 0, f); if (ui.isVisible('MAIN') && ui0.view === 'power') changed(); }
+                // for setting powerFull: the needle's highest while it moves
+                if (now - pw.logAt >= cfg.powerLogMs) {
+                    if (pw.maxD || pw.maxR) log.info('power: needle drive max ' + pw.maxD + ' %, recuperation max ' + pw.maxR + ' %, light ' + Math.round(pw.f * 100) + ' %');
+                    pw.maxD = 0; pw.maxR = 0; pw.logAt = now;
+                }
+            }), cfg.powerTickMs);
+
             /* ---------- another ambient app ---------- */
             setInterval(guard('others', () => {
                 const on = othersWrite();
@@ -220,7 +263,7 @@ mgu.run({
                 const v = (z !== 'all' && p !== 'all' && lk.zones[z]) || (p !== 'all' && lk.zones['all:' + p]);
                 return v ? slotPaint(lk, v) : cabinPaint(lk);
             };
-            const toSlot = (p) => (p === 'car' ? 'car' : { rgb: p.rgb, bright: p.bright, anim: p.anim || 'solid', colors: p.anim === 'cycle' ? p.colors || [] : undefined, speed: p.speed || 2 });
+            const toSlot = (p) => (p === 'car' ? 'car' : Object.assign({ rgb: p.rgb, bright: p.bright, anim: p.anim || 'solid', colors: p.anim === 'cycle' ? p.colors || [] : undefined, speed: p.speed || 2 }, p.anim === 'cycle' && p.breathe ? { breathe: true } : {}));
             /**
              * What follows a change made to the whole cabin or to a zone (all of it, or its LINES or GLOW): everything inside
              * it with a paint of its own (zones, parts, single lights), so WHOLE CABIN really changes the whole cabin and ALL,
@@ -254,8 +297,9 @@ mgu.run({
                     if (q !== undefined) lk[c.in][c.k] = toSlot(q);
                 });
                 if (s.in === 'look') {
-                    if (p === 'car') { lk.color = null; lk.anim = 'solid'; lk.colors = []; return; }
+                    if (p === 'car') { lk.color = null; lk.anim = 'solid'; lk.colors = []; delete lk.breathe; return; }
                     lk.color = { rgb: p.rgb, bright: p.bright }; lk.anim = p.anim || 'solid'; lk.colors = p.colors || []; lk.speed = p.speed || 2;
+                    if (lk.anim === 'cycle' && p.breathe) lk.breathe = true; else delete lk.breathe;
                     return;
                 }
                 lk[s.in][s.k] = toSlot(p);
@@ -298,12 +342,26 @@ mgu.run({
                 brighter: edit('brighter', (lk) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { bright: Math.min(100, p.bright + 10) })))),
                 dimmer: edit('dimmer', (lk) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { bright: Math.max(10, p.bright - 10) })))),
                 anim: edit('animation', (lk, anim) => { const own = !!ownOf(lk) && (slotOf().in !== 'look' || lk.anim === 'cycle'); paint(lk, (p) => {
-                    const q = p === 'car' ? fresh() : p;
-                    q.anim = anim;
+                    const q = p === 'car' ? fresh() : p, breathing = q.anim === 'breathing' || (q.anim === 'cycle' && !!q.breathe);
+                    // BREATHE stays on from SOLID to CYCLE and back (the old 'breathing' tile: SOLID with it on)
+                    q.anim = anim === 'breathing' || (anim === 'solid' && breathing) ? 'breathing' : anim;
+                    if (q.anim === 'cycle' && (breathing || anim === 'breathing')) q.breathe = true; else delete q.breathe;
                     // Przenikanie starts empty: the colours tapped next are the cycle (until then the slot stays as it is)
                     if (anim === 'cycle' && !(own && q.colors && q.colors.length)) q.colors = [];
                     return q;
                 }); }),
+                // BREATHE: on / off over SOLID (anim 'breathing') or over CYCLE (breathe)
+                breathe: edit('breathe', (lk) => {
+                    const cur = picking(lk);
+                    if (cur === 'car') return;
+                    const on = !(cur.anim === 'breathing' || (cur.anim === 'cycle' && cur.breathe));     // the edited slot's, for all
+                    paint(lk, (p) => {
+                        if (p === 'car') return undefined;
+                        if (p.anim === 'cycle') { if (on) p.breathe = true; else delete p.breathe; }
+                        else p.anim = on ? 'breathing' : 'solid';
+                        return p;
+                    });
+                }),
                 speed: edit('speed', (lk, speed) => paint(lk, (p) => (p === 'car' ? undefined : Object.assign(p, { speed })))),
                 dropColor: edit('drop colour', (lk, i) => paint(lk, (p) => {
                     if (p === 'car' || !p.colors || !p.colors[i]) return undefined;
@@ -344,6 +402,11 @@ mgu.run({
                 }),
                 // one look always, or a look by driving mode (v: true / false; none: the other one)
                 modesOn: guard('modes on', (v) => { used(); looks.update(key(), (s) => { s.modesOn = typeof v === 'boolean' ? v : !s.modesOn; }); if (!looks.set(key()).modesOn) ui0.edit = 'base'; apply(true); changed(); }),
+                // POWER: on / off, its colour, its brightness (the driver's set: shared or the profile's)
+                // POWER of the look edited (EVERYDAY or a drive mode's): on / off, its colour, its brightness
+                powerOn: edit('power on', (lk, v) => { const p = powerOf(lk); lk.power = { on: typeof v === 'boolean' ? v : !p.on, color: p.color }; }),
+                powerColor: edit('power colour', (lk, rgb) => { const p = powerOf(lk); lk.power = { on: true, color: { rgb, bright: p.color.bright } }; }),
+                powerBright: edit('power brightness', (lk, v) => { const p = powerOf(lk); lk.power = { on: p.on, color: { rgb: p.color.rgb, bright: Math.max(10, Math.min(100, Math.round(v))) } }; }),
                 perProfile: guard('per profile', () => { settings.set('perProfile', get('perProfile') !== true); }),
                 reset: guard('reset', () => { looks.resetProfile(key()); applied = null; apply(true); changed(); }),
             };
@@ -368,6 +431,7 @@ mgu.run({
                     lights: shownLights, lightsFrom: lights.lights.length ? 'car' : 'sample',
                     profile: prof.current(), perProfile: get('perProfile') === true, key: k, names, notice, t: Date.now(),
                     badge: mode ? { text: D.NAMES[mode].toUpperCase(), color: '#4d9fff' } : null,
+                    power: powerOf(look), powerNow: pw.f, needle: Date.now() - pw.at <= cfg.powerStaleMs ? pw.drive : null,
                 };
             }
             let drawQueued = false, lastDraw = 0;

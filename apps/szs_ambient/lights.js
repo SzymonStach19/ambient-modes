@@ -240,7 +240,10 @@ class Lights extends EventEmitter {
         if (ov) { const v = ov.at(now - ov.t0, !!this._phase); return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) }; }
         const sc = scene || this.scene;
         if (!sc) return null;
-        const v = S.lightAt(sc, light, t == null ? now - this.t0 : t);
+        let v = S.lightAt(sc, light, t == null ? now - this.t0 : t);
+        // POWER: toward the power colour as the car pulls (f 0..1; a light in the car's own colour is left alone)
+        const tn = this._tint;
+        if (tn && tn.f > 0) v = { rgb: S.mix(v.rgb, tn.rgb, tn.f), bright: Math.round(v.bright + (tn.bright - v.bright) * tn.f) };
         return { rgb: v.rgb, bright: Math.round(v.bright * this._dim) };
     }
 
@@ -316,6 +319,18 @@ class Lights extends EventEmitter {
     _ownRelease() { return this._own.size ? this.lights.filter((l) => this._last.has(l) && this.carOwns(l)).map((l) => ({ light: l })) : []; }
 
     dim(f) { if (f !== this._dim) { this._dim = f; this._frame = null; this._kick(); } }
+    /**
+     * POWER: every light of ours f (0..1) of the way to rgb / bright. Changed often (the car pulling): the frame under
+     * way goes on (the next frame takes the new f), so every bus keeps its turn. f 0 or rgb null: none.
+     */
+    tint(rgb, bright, f) {
+        const on = !!rgb && f > 0.004;
+        const was = this._tint;
+        this._tint = on ? { rgb, bright: bright == null ? 100 : bright, f: Math.min(1, f) } : null;
+        if (on || was) this._kick();
+    }
+    /** The POWER tint is on (the lights move with it). */
+    tinted() { return !!(this._tint && this._tint.f > 0); }
     /** The lights' colours worked out again (a light changed zone: setting decorWith). */
     redraw() { this._frame = null; this._kick(); }
     /**
@@ -379,7 +394,7 @@ class Lights extends EventEmitter {
      */
     _plan(t) {
         const items = [], all0 = !!(this._flash && this.now() < this._flash.until + 50) || !!(this._overs && this._overs.size);
-        const movingL = (l) => all0 || S.movesAt(this.scene, l);
+        const movingL = (l) => all0 || this.tinted() || S.movesAt(this.scene, l);
         for (let bus = 0; bus < BUSES.length; bus++) {
             // (no scene: only the lights an overlay or a flash colours; the others keep the car's own colour)
             const all = this.lights.filter((l) => l.bus === bus).sort((a, b) => a.y - b.y);
@@ -462,7 +477,7 @@ class Lights extends EventEmitter {
                     // all written: a still colour (or giving back) sent once more a little later
                     if (this._checks > 0 && !this._checkAt) { this._checks--; this._checkAt = this.now() + (this.checkMs || AGAIN_MS); }
                     // nothing due: a moving scene looks again soon, a still one when its next renewal is due
-                    const moving = S.moves(this.scene) || !!(this._flash && this.now() < this._flash.until);
+                    const moving = S.moves(this.scene) || this.tinted() || !!(this._flash && this.now() < this._flash.until);
                     const next = this._checkAt ? Math.max(20, this._checkAt - this.now()) : moving ? 40 : 1000;
                     if (this.scene || moving || this._checkAt) this._timer = setTimeout(() => this._kick(), next);
                     return;

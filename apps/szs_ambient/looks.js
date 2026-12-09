@@ -60,6 +60,7 @@ function cleanPaint(v) {
     if (ANIMS.indexOf(v.anim) >= 0) c.anim = v.anim;
     if (Array.isArray(v.colors)) { const cs = v.colors.map(cleanColor).filter(Boolean).slice(0, MAX_COLORS); if (cs.length) c.colors = cs; }
     if (v.speed === 1 || v.speed === 2 || v.speed === 3) c.speed = v.speed;
+    if (v.breathe === true) c.breathe = true;          // a cycle that also breathes (a still one: anim 'breathing')
     return c;
 }
 function cleanLook(l) {
@@ -74,8 +75,16 @@ function cleanLook(l) {
     if (ANIMS.indexOf(l.anim) >= 0) out.anim = l.anim;
     if (Array.isArray(l.colors)) out.colors = l.colors.map(cleanColor).filter(Boolean).slice(0, MAX_COLORS);
     if (l.speed === 1 || l.speed === 3) out.speed = l.speed;
+    if (l.breathe === true) out.breathe = true;
+    // POWER (this look's): toward this colour as the car pulls, over the look; kept only once set
+    if (l.power && typeof l.power === 'object') {
+        const c = cleanColor(l.power.color);
+        out.power = { on: l.power.on === true, color: c || { rgb: [255, 0, 0], bright: 100 } };
+    }
     return out;
 }
+/** A look's POWER, off when it has none. */
+const powerOf = (look) => (look && look.power) || { on: false, color: { rgb: [255, 0, 0], bright: 100 } };
 function cleanSet(s) {
     const out = defaultSet();
     if (!s || typeof s !== 'object') return out;
@@ -115,13 +124,18 @@ function cabinPaint(look) {
     const cs = look.colors || [], cyc = look.anim === 'cycle';
     const c = look.color || (cyc && cs.length ? cs[0] : null);
     if (!c) return 'car';
-    return { rgb: c.rgb, bright: c.bright, anim: cyc ? 'cycle' : look.anim === 'breathing' ? 'breathing' : 'solid', colors: cyc ? cs : undefined, speed: look.speed || 2 };
+    const p = { rgb: c.rgb, bright: c.bright, anim: cyc ? 'cycle' : look.anim === 'breathing' ? 'breathing' : 'solid', colors: cyc ? cs : undefined, speed: look.speed || 2 };
+    if (cyc && look.breathe) p.breathe = true;
+    return p;
 }
 /** A slot's value as the paint it shows (its effect filled in from the look's where it has none). */
 function slotPaint(look, v) {
     if (!v || v === 'car') return v || null;
-    const anim = v.anim || (look.anim === 'breathing' ? 'breathing' : 'solid');
-    return { rgb: v.rgb, bright: v.bright, anim, colors: anim === 'cycle' ? v.colors : undefined, speed: v.speed || look.speed || 2 };
+    // without its own effect: still, or breathing when the look breathes (still or cycling)
+    const anim = v.anim || (look.anim === 'breathing' || (look.anim === 'cycle' && look.breathe) ? 'breathing' : 'solid');
+    const p = { rgb: v.rgb, bright: v.bright, anim, colors: anim === 'cycle' ? v.colors : undefined, speed: v.speed || look.speed || 2 };
+    if (anim === 'cycle' && v.breathe) p.breathe = true;
+    return p;
 }
 /** The slot a light takes its paint from: its own, its zone part's, its zone's, the cabin part's; null: the look's. */
 function slotOfLight(look, light, zoneOf, part) {
@@ -139,7 +153,7 @@ function colourOf(look, light, zoneOf, part) {
 /** The scene that shows one paint (scenes.js). */
 function paintScene(p) {
     const kind = p.anim === 'cycle' && p.colors && p.colors.length >= 2 ? 'cycle' : p.anim === 'breathing' ? 'breathing' : 'solid';
-    return { kind, upper: p, lower: p, colors: kind === 'cycle' ? p.colors : undefined, speed: p.speed || 2 };
+    return { kind, upper: p, lower: p, colors: kind === 'cycle' ? p.colors : undefined, speed: p.speed || 2, breathe: kind === 'cycle' && !!p.breathe };
 }
 /** A paint's colour to start from (a blend into it, a still picture of it). */
 const firstOf = (p) => (p.anim === 'cycle' && p.colors && p.colors.length >= 2 ? p.colors[0] : { rgb: p.rgb, bright: p.bright });
@@ -254,5 +268,5 @@ function blendTo(next, at) {
 /** Two looks that show the same (a saved one and the one edited). */
 const sameLook = (a, b) => JSON.stringify(cleanLook(a)) === JSON.stringify(cleanLook(b));
 
-module.exports = { sameLook, createLooks, lookFor, sceneOf, colourOf, cabinPaint, slotOfLight, slotPaint, paintScene, firstOf, cleanPaint, lightId, blendTo, defaultSet, cleanLook, cleanSet, ANIMS, ANIM_NAMES, SPEED_NAMES,
+module.exports = { powerOf, sameLook, createLooks, lookFor, sceneOf, colourOf, cabinPaint, slotOfLight, slotPaint, paintScene, firstOf, cleanPaint, lightId, blendTo, defaultSet, cleanLook, cleanSet, ANIMS, ANIM_NAMES, SPEED_NAMES,
     MAX_COLORS, MAX_PRESETS, PARTS, PART_NAMES, SLOTS };

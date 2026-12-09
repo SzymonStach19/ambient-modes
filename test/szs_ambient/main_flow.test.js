@@ -328,4 +328,66 @@ module.exports = [
         near(at(1, 1).rgb, [254, 254, 254], 'the light');
         near(at(0, 1).rgb, [254, 254, 254], 'the dash');
     }],
+    ['POWER: the lights go toward the power colour smoothly as the car pulls, and back when it does not', async () => {
+        const h = await boot();
+        const m = () => h.model();
+        const EFF2 = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2';
+        const needle = (d, r) => h.send(EFF2, '1', 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: d, displayActualValuePowerRelativeRecuperation: r });
+        m().act.view('power');
+        assert.strictEqual(m().power.on, false);
+        m().act.powerColor([255, 0, 0]);                         // a power colour picked: POWER on (EVERYDAY's)
+        await wait(20);
+        assert.strictEqual(m().set.base.power.on, true);
+        assert.strictEqual(m().power.on, true);
+        const dash = () => h.car.writes.filter((w) => w.bus === 0 && (w.nad === 1 || w.nad === 0) && w.on === 1).pop();
+        const t0 = Date.now();
+        while (Date.now() - t0 < 1500) { needle(80, 0); await wait(200); }    // full power for 1.5 s
+        const mid = dash().rgb;
+        assert.ok(mid[0] > 80 && mid[2] < 250, 'on its way to red: ' + mid);
+        assert.ok(m().powerNow > 0.5 && m().powerNow < 1, 'smooth, not at once: ' + m().powerNow);
+        const t1 = Date.now();
+        while (Date.now() - t1 < 9000) { needle(0, 0); await wait(200); }     // cruising again: back slowly
+        assert.strictEqual(m().powerNow, 0);
+        await wait(600);
+        const back = dash().rgb;
+        assert.ok(back[0] < 10 && back[2] > 240, 'back to the look: ' + back);
+        // a needle "drive and recuperation at once" (the signal not filled) is no value
+        needle(15, 15);
+        await wait(400);
+        assert.strictEqual(m().needle, 0);
+        m().act.powerOn(false);
+        await wait(20);
+        assert.strictEqual(m().set.base.power.on, false);
+        // it is the look's: Sport+ has its own (red at first, off)
+        m().act.powerOn(true);
+        m().act.edit('sportplus');
+        await wait(20);
+        assert.strictEqual(m().power.on, false);
+        assert.strictEqual(m().set.base.power.on, true);
+    }],
+    ['BREATHE is on / off over SOLID or CYCLE, and stays on from one to the other', async () => {
+        const h = await boot();
+        const m = () => h.model();
+        const S = require(path.join(APP, 'scenes'));
+        m().act.color([0, 255, 0]);
+        m().act.breathe();
+        await wait(20);
+        assert.strictEqual(m().set.base.anim, 'breathing');
+        m().act.anim('cycle');                               // CYCLE: still breathing
+        m().act.color([255, 0, 0]); m().act.color([0, 0, 255]);
+        await wait(20);
+        assert.strictEqual(m().set.base.anim, 'cycle');
+        assert.strictEqual(m().set.base.breathe, true);
+        const L = require(path.join(APP, 'looks'));
+        const sc = L.paintScene(L.cabinPaint(m().set.base));
+        assert.strictEqual(sc.breathe, true);
+        const lo = S.lightAt(sc, { part: 'upper', y: 0 }, 0).bright, hi = S.lightAt(sc, { part: 'upper', y: 0 }, 7000).bright;
+        assert.ok(lo < hi && lo >= Math.round(hi * 0.6), 'breathes 65..100 %: ' + lo + ' / ' + hi);
+        m().act.breathe();                                   // off: a plain cycle
+        await wait(20);
+        assert.strictEqual(m().set.base.breathe, undefined);
+        m().act.breathe(); m().act.anim('solid');            // on again, back to SOLID: breathing
+        await wait(20);
+        assert.strictEqual(m().set.base.anim, 'breathing');
+    }],
 ];
