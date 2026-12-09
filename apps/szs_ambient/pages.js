@@ -58,7 +58,17 @@ function colorAt(look, light, t) {
 const REP = { dash: { name: 'Dash line centre', part: 'upper' }, front: { name: 'Driver front door line', part: 'upper' },
     rear: { name: 'Driver rear door line', part: 'upper' }, console: { name: 'Console line driver front', part: 'upper' },
     footwell: { name: 'Footwell driver front', part: 'lower' }, roof: { name: 'Sunroof front left', part: 'upper' } };
-const zoneHex = (look, z, t) => { const c = colorAt(look, REP[z], t); return c === 'car' ? '#7a8494' : shown(c); };
+/** The lights the car has (set by draw: the cabin maps and strips show what they really show, a light of its own included). */
+let LIVE = [];
+/** The colour most of a zone's lights show at t (none known: the zone's sample light). */
+function zoneColor(look, z, t) {
+    const ls = LIVE.filter((l) => Z.zoneOf(l) === z);
+    if (!ls.length) return colorAt(look, REP[z], t);
+    const count = {}, by = {};
+    ls.forEach((l) => { const c = colorAt(look, l, t), k = c === 'car' ? 'car' : c.rgb.join() + '/' + c.bright; count[k] = (count[k] || 0) + 1; by[k] = c; });
+    return by[Object.keys(count).sort((a, b) => count[b] - count[a])[0]];
+}
+const zoneHex = (look, z, t) => { const c = zoneColor(look, z, t); return c === 'car' ? '#7a8494' : shown(c); };
 
 /* ---------- small parts ---------- */
 /** A tile with a picture: on (blue), off; run on a tap. */
@@ -81,7 +91,7 @@ function swatch(cv, x, y, r, c) {
 function strip(cv, x, y, w, h, look, t) {
     const zs = Z.ZONES, n = 24;
     for (let i = 0; i < n; i++) {
-        const c = colorAt(look, REP[zs[Math.floor(i * zs.length / n)]], (t || 0) + i * 260);
+        const c = zoneColor(look, zs[Math.floor(i * zs.length / n)], (t || 0) + i * 260);
         cv.fillRect(x + i * w / n, y, Math.ceil(w / n) + 1, h, c === 'car' ? '#4a5260' : shown(c));
     }
 }
@@ -324,6 +334,7 @@ function draw(tab, cv, theme, m) {
     const t = Object.assign({}, theme, { bg: C.bg, sel: C.sel, selText: C.text, dim: C.sub });
     cv.fillRect(0, 0, W, H, C.bg);
     m.theme = t;
+    LIVE = m.lights || [];
     rail(cv, m);
     if (m.view === 'presets') presetsPage(cv, m);
     else if (m.view === 'profile') profilePage(cv, m);
