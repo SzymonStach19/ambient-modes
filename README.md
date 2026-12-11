@@ -28,8 +28,10 @@ works with icons, so there is little to read.
 - **POWER (accelerator):** set for every drive mode separately. Turn it on and pick a colour: as the car nears its
   full power, the lights move smoothly (about 1 s up, 2 s back) from your look to that colour. The power is the
   engine's (torque × revs) plus the e-motor's (the eDRIVE needle), against 290 kW; driving on electricity alone,
-  against the e-motor's 83 kW. The colour starts at 40 % of the most and is whole from 85 %. The highest power is
-  logged every 10 s (`power: max ... kW`).
+  against the e-motor's 83 kW. The colour starts at 20 % of the most (58 kW) and is whole from 70 % (203 kW). The
+  accelerator pedal counts too, the same on electricity and with the engine: from 50 % pressed, whole at a
+  kick-down (95 %); the light follows whichever is further on. The highest power and pedal are logged every 10 s
+  (`power: max ... kW ... pedal max ... %`).
 - **Colour:** 32 swatches (24 hues 15° apart, plus 8 whites and pastels), brightness on a 10-step bar between two
   suns, and the BMW COLOR tile, which hands the light back to the colour from BMW's own menu. In CYCLE a tap on a
   swatch adds it to the cycle (up to 8 colours, the same colour more than once is fine), a tap on a numbered chip
@@ -106,7 +108,9 @@ and the mode colours in Ambient Light, or uninstall it through the Store (Seats 
 
 - In use on an X5 xDrive45e: the car reports 36 lights on two buses (`lights: N found` in the log), drive modes and
   driver profiles work, and the log line `ambient: …` says what was set.
-- POWER's ranges are first guesses; they will be set from a drive's log (`power: max ...`).
+- POWER's kW range was set from a drive's log (brisk driving 30-130 kW, a kick-down 180-200 kW). The eDRIVE needle
+  stays under 10 % driving on electricity, so there the pedal does the work. The pedal's scale (0.025 % a bit) is
+  still to be confirmed from the log (`power: the pedal sends ...`).
 - The app does not look at whether ambient is on in BMW's menu: a colour written to the LED modules can light them
   even with ambient off there. Use the **Steruj oświetleniem** switch to turn the app off.
 - The Bowers & Wilkins speaker and tweeter lights cannot be driven this way: they keep the colour from BMW's menu.

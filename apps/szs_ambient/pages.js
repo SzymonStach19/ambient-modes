@@ -365,7 +365,8 @@ function powerPage(cv, m) {
     const fx = bx + bw * Math.max(0, Math.min(1, live && on ? m.powerNow || 0 : 0));
     cv.roundRect(fx - 3, y0 + 22, 6, 36, 3, '#ffffff');
     const mk = m.maxKw || 290;
-    text(cv, (m.electric ? 'ELECTRIC  ' : 'ENGINE + ELECTRIC  ') + (m.kw || 0) + ' kW  OF  ' + mk + '    STARTS AT ' + Math.round(mk * (m.powerFrom || 0.4)) + ' kW, FULL AT ' + Math.round(mk * (m.powerFull || 0.85)) + ' kW', bx, y0 + 76, 13, C.sub, 'left', 'bold');
+    text(cv, (m.electric ? 'ELECTRIC  ' : 'ENGINE + ELECTRIC  ') + (m.kw || 0) + ' kW  OF  ' + mk + (m.pedal == null ? '' : '    GAS ' + m.pedal + ' %') +
+        '    STARTS AT ' + Math.round(mk * (m.powerFrom || 0.2)) + ' kW OR GAS ' + (m.pedalFrom || 50) + ' %, FULL AT ' + Math.round(mk * (m.powerFull || 0.7)) + ' kW OR GAS ' + (m.pedalFull || 95) + ' %', bx, y0 + 76, 13, C.sub, 'left', 'bold');
     text(cv, live ? 'LIGHT  ' + Math.round((on ? m.powerNow || 0 : 0) * 100) + ' %' : 'NOT ON NOW', RIGHT, y0 + 76, 13, C.sub, 'right', 'bold');
     // its brightness
     const yd = TOP + 196, sbw = 34, sx0 = X0 + 60;

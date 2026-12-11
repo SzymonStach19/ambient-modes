@@ -359,7 +359,7 @@ module.exports = [
         const FESI = 'de.bmw.infotainment.drivingexcitement.FES', CDSI = 'de.bmw.infotainment.vehicle.CDS';
         const engine = (nm, rpm) => { h.send(FESI, '1', 'statusActualValueTorque2', { actualValueTorqueCrankshaft: (nm + 1023.5) / 0.5 }); h.send(CDSI, '1', 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: rpm * 4 }); };
         const t2 = Date.now();
-        while (Date.now() - t2 < 1200) { needle(80, 0); engine(20, 1500); await wait(200); }
+        while (Date.now() - t2 < 1200) { needle(10, 0); engine(20, 1500); await wait(200); }   // 8 + 3 kW
         assert.strictEqual(m().maxKw, 290);
         assert.strictEqual(m().powerNow, 0, 'cruising on the engine: nothing');
         const t3 = Date.now();
@@ -374,5 +374,25 @@ module.exports = [
         await wait(20);
         assert.strictEqual(m().power.on, false);
         assert.strictEqual(m().set.base.power.on, true);
+    }],
+    ['POWER: the accelerator pedal brings the power colour on electricity too, whatever the kW say', async () => {
+        const h = await boot();
+        const m = () => h.model();
+        const EFF2 = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2', PEDAL = 'de.bmw.powertrain.AcceleratorPedal';
+        const needle = (d) => h.send(EFF2, '1', 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: d, displayActualValuePowerRelativeRecuperation: 0 });
+        const gas = (pct) => h.send(PEDAL, '1', 'AngleAcceleratorPedal', { actualValueAngleAcceleratorPedal: Math.round(pct / 0.025) });
+        m().act.view('power');
+        m().act.powerColor([255, 0, 0]);
+        const t4 = Date.now();
+        while (Date.now() - t4 < 1200) { needle(5); gas(30); await wait(200); }          // on electricity, 30 % pedal
+        assert.strictEqual(m().maxKw, 83);
+        assert.strictEqual(m().powerNow, 0, 'a light foot: nothing');
+        assert.strictEqual(m().pedal, 30);
+        const t5 = Date.now();
+        while (Date.now() - t5 < 1500) { needle(9); gas(100); await wait(200); }         // a kick-down: the needle still low
+        assert.ok(m().powerNow > 0.5, 'the pedal down: the power colour, ' + m().powerNow);
+        gas(4095);                                                                        // no value: left out
+        await wait(250);
+        assert.strictEqual(m().pedal, 100);
     }],
 ];

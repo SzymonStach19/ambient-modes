@@ -37,6 +37,7 @@ const CONDITION = 'de.bmw.infrastructure.VehicleCondition', LIFECYCLE = 'de.bmw.
 const VEHICLE2 = 'de.bmw.infotainment.vehicle.Vehicle2';
 const EFF2 = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2';
 const CDS = 'de.bmw.infotainment.vehicle.CDS';
+const PEDAL = 'de.bmw.powertrain.AcceleratorPedal';
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
 mgu.run({
@@ -122,7 +123,7 @@ mgu.run({
             /* ---------- the driving mode (and the engine's torque, for POWER) ---------- */
             const seenRaw = [];
             // POWER's values: the eDRIVE needle (%), the engine's torque (Nm) and revs, when each came; the light (f)
-            const pw = { drive: 0, recup: 0, at: 0, nm: null, nmAt: 0, rpm: null, rpmAt: 0, f: 0, kw: 0, seen: false, maxKw: 0, maxD: 0, logAt: 0 };
+            const pw = { drive: 0, recup: 0, at: 0, nm: null, nmAt: 0, rpm: null, rpmAt: 0, pedal: null, pedalAt: 0, pedalSeen: false, maxP: 0, f: 0, kw: 0, seen: false, maxKw: 0, maxD: 0, logAt: 0 };
             ctx.signals.watch(FES, '1', { statusActualValueTorque2: guard('torque', (v) => {
                 // 12 bit, 0.5 Nm a bit, 0 Nm at 2047 (below: engine braking, as 0), 4095 and up: no value (kit car.js)
                 const raw = v && typeof v === 'object' ? v.actualValueTorqueCrankshaft : v;
@@ -204,6 +205,13 @@ mgu.run({
                 if (typeof raw !== 'number' || raw >= 65535) return;
                 pw.rpm = raw * 0.25; pw.rpmAt = Date.now();
             }) }, log).then(guard('revs watch', (s) => { if (s.error) log.warn('revs: ' + s.error); }), (e) => log.warn('revs: ' + e));
+            ctx.signals.watch(PEDAL, '1', { AngleAcceleratorPedal: guard('pedal', (v) => {
+                if (!pw.pedalSeen) { pw.pedalSeen = true; log.info('power: the pedal sends ' + JSON.stringify(v).slice(0, 300)); }
+                const raw = v && typeof v === 'object' ? v.actualValueAngleAcceleratorPedal : v;
+                if (typeof raw !== 'number' || raw < 0 || raw >= 4093) return;          // 4093-4095: no value
+                pw.pedal = Math.min(100, raw * cfg.pedalScale); pw.pedalAt = Date.now();
+                pw.maxP = Math.max(pw.maxP, pw.pedal);
+            }) }, log).then(guard('pedal watch', (s) => { if (s.error) log.warn('pedal: ' + s.error); }), (e) => log.warn('pedal: ' + e));
             ctx.signals.watch(EFF2, '1', { statusPowerRelativHybrid: guard('power', (x) => {
                 if (!pw.seen) { pw.seen = true; log.info('power: the car sends ' + JSON.stringify(x).slice(0, 300)); }
                 const n = needleOf(x);
@@ -223,7 +231,12 @@ mgu.run({
                 pw.ref = pw.engine ? cfg.maxKw : cfg.emotorKw;
                 pw.kw = Math.min(pw.ref, eKw + gKw); pw.maxKw = Math.max(pw.maxKw, pw.kw);
                 const share = pw.kw / pw.ref;
-                const target = Math.max(0, Math.min(1, (share - cfg.powerFrom) / (cfg.powerFull - cfg.powerFrom)));
+                const clamp = (x) => Math.max(0, Math.min(1, x));
+                const pedal = fresh(pw.pedalAt) && pw.pedal !== null ? pw.pedal : 0;
+                // the kW's way and the pedal's: whichever is further on
+                const target = Math.max(clamp((share - cfg.powerFrom) / (cfg.powerFull - cfg.powerFrom)),
+                    clamp((pedal - cfg.pedalFrom) / (cfg.pedalFull - cfg.pedalFrom)));
+                pw.pedalNow = pedal;
                 const tau = target > pw.f ? cfg.powerUpMs : cfg.powerDownMs;
                 pw.f += (target - pw.f) * (1 - Math.exp(-cfg.powerTickMs / tau));
                 if (pw.f < 0.02 && target === 0) pw.f = 0;           // the last 2 % unseen: off, the lights still again
@@ -232,12 +245,12 @@ mgu.run({
                 const f = p && p.on && ours ? Math.round(pw.f * 100) / 100 : 0;
                 if (f !== powerShown) { powerShown = f; lights.tint(f ? p.color.rgb : null, f ? p.color.bright : 0, f); }
                 // the POWER page open: its kW and light shown live
-                const live = Math.round(pw.kw) + '/' + pw.ref + '/' + Math.round(pw.f * 100);
+                const live = Math.round(pw.kw) + '/' + pw.ref + '/' + Math.round(pw.f * 100) + '/' + Math.round(pedal);
                 if (live !== kwShown && ui.isVisible('MAIN') && ui0.view === 'power') { kwShown = live; changed(); }
                 // for checking the range: the most kW in the last 10 s
                 if (now - pw.logAt >= cfg.powerLogMs) {
-                    if (pw.maxKw || pw.maxD) log.info('power: max ' + Math.round(pw.maxKw) + ' kW of ' + pw.ref + (pw.engine ? ' (engine on' : ' (electric') + ', eDRIVE needle max ' + pw.maxD + ' %, engine ' + (pw.nm === null ? '-' : Math.round(pw.nm) + ' Nm') + ' at ' + (pw.rpm === null ? '-' : Math.round(pw.rpm)) + ' rpm), light ' + Math.round(pw.f * 100) + ' %');
-                    pw.maxKw = 0; pw.maxD = 0; pw.logAt = now;
+                    if (pw.maxKw || pw.maxD || pw.maxP) log.info('power: max ' + Math.round(pw.maxKw) + ' kW of ' + pw.ref + (pw.engine ? ' (engine on' : ' (electric') + ', eDRIVE needle max ' + pw.maxD + ' %, engine ' + (pw.nm === null ? '-' : Math.round(pw.nm) + ' Nm') + ' at ' + (pw.rpm === null ? '-' : Math.round(pw.rpm)) + ' rpm, pedal max ' + (pw.pedal === null ? '-' : Math.round(pw.maxP) + ' %') + '), light ' + Math.round(pw.f * 100) + ' %');
+                    pw.maxKw = 0; pw.maxD = 0; pw.maxP = 0; pw.logAt = now;
                 }
             }), cfg.powerTickMs);
 
@@ -440,6 +453,7 @@ mgu.run({
                     profile: prof.current(), perProfile: get('perProfile') === true, key: k, names, notice, t: Date.now(),
                     badge: mode ? { text: D.NAMES[mode].toUpperCase(), color: '#4d9fff' } : null,
                     power: powerOf(look), powerNow: pw.f, kw: Math.round(pw.kw), maxKw: pw.ref || cfg.emotorKw, electric: !pw.engine, powerFrom: cfg.powerFrom, powerFull: cfg.powerFull,
+                    pedal: pw.pedal === null ? null : Math.round(pw.pedalNow || 0), pedalFrom: cfg.pedalFrom, pedalFull: cfg.pedalFull,
                 };
             }
             let drawQueued = false, lastDraw = 0;

@@ -16,8 +16,14 @@ module.exports = {
     // of its most -> how far the lights go toward the power colour. X5 xDrive45e: 290 kW in all, the e-motor 83 kW.
     maxKw: 290,
     emotorKw: 83,                 // the eDRIVE needle at 100 %; the most while the engine is off (driving on electricity)
-    powerFrom: 0.4,               // up to this share nothing (driving on, even briskly) ...
-    powerFull: 0.85,              // ... from this share the power colour whole (near the car's most)
+    // (car log 2026-12-11: brisk driving 30-130 kW, a kick-down 180-200 kW; at 0.4 / 0.85 the colour hardly came)
+    powerFrom: 0.2,               // up to this share nothing (58 kW of 290, 17 of 83) ...
+    powerFull: 0.7,               // ... from this share the power colour whole (203 kW of 290)
+    // the accelerator pedal (%), the same on electricity and with the engine (the eDRIVE needle stayed under 10 %
+    // driving on electricity, so the kW alone never showed it): the light follows whichever is further on
+    pedalFrom: 50,                // up to this much pedal nothing ...
+    pedalFull: 95,                // ... from this much the power colour whole (a kick-down)
+    pedalScale: 0.025,            // % a bit (12 bit: 4000 = 100 %)
     powerUpMs: 900,               // the light follows a push this fast (time constant) ...
     powerDownMs: 2200,            // ... and settles back slower
     powerTickMs: 200,
