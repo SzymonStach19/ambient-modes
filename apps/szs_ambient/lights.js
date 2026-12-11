@@ -41,6 +41,8 @@ const ALL = 0;                 // NAD 0: every light of the bus
 const AGAIN_MS = 700;          // a still colour's (or a give-back's) writes once more, this long after the last of them
 const HOLD_WAIT_MS = 3000;     // hold(): the longest it waits for a write (or read-back) of ours under way
 const BUSY_TRIES = 6, BUSY_MS = 400;   // a read answered "busy": asked again up to 6 times, 0.4 s, 0.8 s, ... apart
+const WRITE_MS = 250;          // one write's time, until measured
+const MOVE_HOLD_MAX_S = 30;    // a moving light's hold: at least MOVE_HOLD_S, twice a frame's time when that is longer, at most this
 
 const echo = (sid, did) => (u) => (u[0] === sid + 0x40 && u[1] === did[0] && u[2] === did[1]) || (u[0] === 0x7f && u[1] === sid);
 const same = (a, b) => !!a && !!b && Math.abs(a.bright - b.bright) < 2 && a.rgb.every((x, i) => Math.abs(x - b.rgb[i]) < 3);
@@ -65,6 +67,8 @@ class Lights extends EventEmitter {
         this._running = false; this._timer = null; this._stopped = false;
         this._fails = 0; this._pauseTill = 0; this._frame = null; this._frames = [];
         this.writes = 0; this._times = [];
+        this._writeMs = WRITE_MS;      // a write's time, measured (average)
+        this._lead = 0;                // the bus a frame starts with (each frame the other)
         this._holds = new Set(); this._idle = [];
         this._cmds = [];               // one-off writes (command()), sent between the lights' writes
         this._own = new Map();         // carOwn(): key -> test(light), the lights the car drives itself meanwhile
@@ -355,8 +359,8 @@ class Lights extends EventEmitter {
 
     /**
      * The next write: something to give back, else the next of the frame. Every scene goes frame by frame: every light
-     * the colour of the same moment (the frame's), front to back; then the next frame from the time it is then. Lights
-     * that show that colour already (and are not due for their renewal) are skipped.
+     * the colour of the same moment (the frame's), the buses in turn; then the next frame from the time it is then.
+     * Lights that show that colour already (and are not due for their renewal) are skipped.
      */
     _next() {
         if (this._release.length) {
@@ -370,7 +374,8 @@ class Lights extends EventEmitter {
             if (!this._frame || !this._frame.todo.length) {
                 if (this._frame && this._frame.wrote) this._frames.push(now);
                 this._phase = !this._phase;             // (overlays that blink: on one frame, off the next)
-                this._frame = { t: now - this.t0, todo: this._plan(now - this.t0), wrote: false };
+                const todo = this._plan(now - this.t0);
+                this._frame = { t: now - this.t0, todo, n: todo.length, wrote: false };
             }
             while (this._frame.todo.length) {
                 const it = this._frame.todo.shift();
@@ -378,7 +383,7 @@ class Lights extends EventEmitter {
                 // and the still colour after it was renewed only after 40 s: the car's own colour in between)
                 // a light that moves holds its colour a short time (renewed often), a still one long (a still light in a
                 // moving look held 5 s too, and with every light renewed one by one some ran out: the car's colour showed)
-                const renew = it.moving ? MOVE_RENEW_MS : RENEW_MS, hold = it.moving ? MOVE_HOLD_S : HOLD_S;
+                const renew = it.moving ? MOVE_RENEW_MS : RENEW_MS, hold = it.moving ? this._moveHold(this._frame.n) : HOLD_S;
                 const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had) || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
                 if (!due) continue;
                 this._frame.wrote = true;
@@ -389,16 +394,27 @@ class Lights extends EventEmitter {
     }
 
     /**
+     * A moving light's hold (s) in a frame of n writes: its next write comes a frame later, so the hold lasts two frames
+     * (with 36 lights in a look of many colours a frame took ~10 s, the 5 s hold ran out and the lights written last,
+     * the dash, showed the car's colour in between).
+     */
+    _moveHold(n) { return Math.min(MOVE_HOLD_MAX_S, Math.max(MOVE_HOLD_S, Math.ceil(2 * (n || 1) * this._writeMs / 1000) + 2)); }
+
+    /**
      * One frame's writes: for each bus the colour most of its lights want, as one write to all of them (NAD 0), then
-     * a write for each light that wants another. [{ lights (written), need (the lights it is for), want, nad }]
+     * a write for each light that wants another. The buses take turns, write by write (a whole bus first kept the
+     * other's lights - the dash, on bus 2 - waiting seconds behind it), the bus that went second last time first;
+     * in a moving scene the lights written longest ago come first. [{ lights (written), need (the lights it is for), want, nad }]
      */
     _plan(t) {
-        const items = [], all0 = !!(this._flash && this.now() < this._flash.until + 50) || !!(this._overs && this._overs.size);
+        const byBus = [], all0 = !!(this._flash && this.now() < this._flash.until + 50) || !!(this._overs && this._overs.size);
         const movingL = (l) => all0 || this.tinted() || S.movesAt(this.scene, l);
         for (let bus = 0; bus < BUSES.length; bus++) {
             // (no scene: only the lights an overlay or a flash colours; the others keep the car's own colour)
             const all = this.lights.filter((l) => l.bus === bus).sort((a, b) => a.y - b.y);
             const at = all.map((l) => this.at(l, null, t)), on = all.filter((l, i) => at[i]), wants = at.filter((w) => w);
+            const items = [];
+            byBus.push(items);
             if (!on.length) continue;
             const moving = on.some(movingL);
             const key = (w) => w.rgb.join() + '/' + w.bright, count = {};
@@ -415,8 +431,20 @@ class Lights extends EventEmitter {
             // the moving colour on them for a moment every frame, until their own writes came - each light its own write
             if (most && moving && count[top] < on.length) most = null;
             if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL, moving });
-            on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ lights: [l], need: [l], want: wants[i], nad: l.nad, moving: movingL(l) }); });
+            const own = [];
+            on.forEach((l, i) => { if (!most || key(wants[i]) !== top) own.push({ lights: [l], need: [l], want: wants[i], nad: l.nad, moving: movingL(l) }); });
+            if (moving) {
+                const at = (it) => { const had = this._last.get(it.lights[0]); return had ? had.at : -Infinity; };
+                // (front to back among equals: Node 8's sort is not stable, so the place breaks ties)
+                own.map((it, i) => ({ it, i, at: at(it) })).sort((a, b) => (a.at - b.at) || (a.i - b.i)).forEach((x, i) => { own[i] = x.it; });
+            }
+            items.push.apply(items, own);
         }
+        // the buses in turn, starting with the one that went second last frame
+        const lead = this._lead % Math.max(1, byBus.length), order = byBus.slice(lead).concat(byBus.slice(0, lead));
+        this._lead = (this._lead + 1) % Math.max(1, byBus.length);
+        const items = [];
+        for (let i = 0; order.some((b) => i < b.length); i++) order.forEach((b) => { if (i < b.length) items.push(b[i]); });
         return items;
     }
 
@@ -483,10 +511,13 @@ class Lights extends EventEmitter {
                     return;
                 }
                 let reply = null;
+                const sent = this.now();
                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
                 try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10 }); } catch (e) { this.error = String(e && e.message || e); }
                 if (reply && reply[0] === 0x6e) {
                     this._fails = 0; this.writes++; this._times.push(this.now());
+                    const took = this.now() - sent;
+                    if (took >= 0 && took < 5000) this._writeMs = this._writeMs * 0.8 + took * 0.2;
                     // (a bus given back: once more later; one not taken is not)
                     if (w.off && w.r.bus !== undefined && !w.r.again && this._gave.indexOf(w.r.bus) < 0) this._gave.push(w.r.bus);
                     w.lights.forEach((l) => {

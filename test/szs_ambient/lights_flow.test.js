@@ -27,7 +27,7 @@ function bdc(layout) {
         physical(t, sid, data) {
             if (sid === 0x22 && data[0] === 0xf1) return Promise.resolve([0x62, 0xf1, data[1], 0x0f, 0x26, 0x80]);
             if (sid === 0x22) return Promise.resolve(read(data[0] === BUSES[0].read[0] ? 0 : 1));
-            writes.push({ t, bus: data[0] === BUSES[0].write[0] ? 0 : 1, nad: data[2], on: data[3], bright: data[4], rgb: [data[5], data[6], data[7]] });
+            writes.push({ t, bus: data[0] === BUSES[0].write[0] ? 0 : 1, nad: data[2], on: data[3], bright: data[4], rgb: [data[5], data[6], data[7]], secs: data[8] });
             return Promise.resolve([0x6e, data[0], data[1]]);
         },
         functional() { return Promise.resolve(new Map()); },
@@ -106,6 +106,27 @@ module.exports = [
         assert.ok(bus0.every((w) => w.nad !== 0), 'no NAD 0 over the cycling light');
         assert.ok(bus0.filter((w) => w.nad === 1).length >= 5, 'the cycling light written often: ' + bus0.length);
         [2, 3].forEach((n) => assert.ok(bus0.filter((w) => w.nad === n).length <= 2, 'still light ' + n + ' written once (and once more)'));
+        lights.stop();
+    }],
+    ['the buses take turns: the dash (bus 2) is not left waiting behind every light of bus 1', async () => {
+        const { b, lights } = await start([[0x05, 0x06, 0x07, 0x08, 0x09, 0x0a], [0x15]]);
+        const cols = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255]];
+        const own = {}; cols.forEach((c, i) => { own['0.' + (i + 1)] = { rgb: c, bright: 100, anim: 'solid' }; });
+        const look = L.cleanLook({ color: { rgb: [0, 70, 255], bright: 80 }, anim: 'solid', lights: own });
+        lights.show(L.sceneOf(look, Z.zoneOf, require('../../apps/szs_ambient/scenes').partOf).scene);
+        await wait(150);
+        const on = b.writes.filter((w) => w.on === 1);
+        const dash = on.findIndex((w) => w.bus === 1);
+        assert.ok(dash >= 0 && dash <= 1, 'the dash among the first two writes, not after bus 1\'s six: ' + dash);
+        lights.stop();
+    }],
+    ['a moving look\'s hold lasts two frames when a frame is long (the dash\'s colour does not run out)', async () => {
+        const { lights } = await start();
+        lights._writeMs = 280;
+        assert.strictEqual(lights._moveHold(36), 23);            // 36 writes of 0.28 s: a 10 s frame, held 23 s
+        assert.strictEqual(lights._moveHold(4), 5);              // a short frame: the usual 5 s
+        lights._writeMs = 2000;
+        assert.strictEqual(lights._moveHold(36), 30);            // at most 30 s
         lights.stop();
     }],
 ];
