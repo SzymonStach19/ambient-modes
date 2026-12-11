@@ -38,10 +38,6 @@
     "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
       "statusPowerRelativHybrid": "rs",
       "_optional": "POWER: the eDRIVE needle (plug-in hybrids): the e-motor's share of the car's power"
-    },
-    "de.bmw.powertrain.AcceleratorPedal": {
-      "AngleAcceleratorPedal": "s",
-      "_optional": "POWER: the accelerator pedal (% pressed): the power colour on electricity as with the engine (notified only: the car has no getter for it)"
     }
   },
   "screens": [
