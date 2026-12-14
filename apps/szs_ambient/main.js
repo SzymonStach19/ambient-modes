@@ -62,7 +62,8 @@ mgu.run({
             const prof = createProfile();
             const ui0 = { tab: 0, view: 'look', edit: 'base', zone: 'all', part: 'all', page: 0, list: 'all' };
             const get = (k) => settings.get(k);
-            const key = () => { const p = prof.current(); return looks.keyFor(get('perProfile') === true, p && p.id, p && p.guest); };
+            // (until the car says who is signed in: the driver of last time, not the shared colours)
+            const key = () => { const p = prof.current() || { id: known.profile, guest: false }; return looks.keyFor(get('perProfile') === true, p.id, p.guest); };
             const modesList = () => (phev || cfg.phevByDefault ? D.KIND_MODES.phev : D.KIND_MODES.ice);
 
             /* ---------- the light modules ---------- */
@@ -78,13 +79,19 @@ mgu.run({
             let finds = 0;
             const find = guard('find', () => {
                 finds++;
-                lights.find().then(guard('found done', () => {
+                // the gateway takes one request at a time: the colours wait for the read (both at once only got each
+                // other refused, for up to 30 s after the start)
+                lights.hold('read', true).then(() => lights.find()).then(guard('found done', () => {
+                    lights.hold('read', false);
+                    if (lights.readFull) known.full = true;
                     known.readFails = lights.readFail ? (known.readFails || 0) + 1 : lights.lights.length && !lights.blind ? 0 : known.readFails || 0;
                     saveKnown();
                     log.info('lights: ' + lights.lights.length + ' (' + lights.state + ')' + (lights.blind ? ', one colour per bus' : ''));
-                }), (e) => log.warn('lights: ' + e));
+                }), (e) => { lights.hold('read', false); log.warn('lights: ' + e); });
             });
-            setTimeout(find, cfg.findAfterMs);
+            // the car's lights don't change: once every bus has been read, a start writes the colours and reads nothing
+            if (known.full && lights.lights.length && !lights.blind) log.info('lights: ' + lights.lights.length + ' known, not read again');
+            else setTimeout(find, lights.lights.length ? cfg.findKnownMs : cfg.findAfterMs);
             // none found (the body module asleep at start): looked for again a few times
             setInterval(guard('find again', () => { if (lights.state === 'none' && finds < cfg.findTries && !away.away()) find(); }), cfg.findAgainMs);
 
@@ -156,6 +163,7 @@ mgu.run({
                 const p = prof.current();
                 if (!p) return;
                 log.info('profiles: ' + why + ': ' + p.id + (p.name ? ' (' + p.name + ')' : '') + (p.guest ? ', Gość' : ''));
+                if (!p.guest && known.profile !== p.id) { known.profile = p.id; saveKnown(); }
                 const k = key();
                 if (k !== 'shared') { looks.set(k); if (p.name) looks.name(k, p.name); }
                 apply(true); changed();

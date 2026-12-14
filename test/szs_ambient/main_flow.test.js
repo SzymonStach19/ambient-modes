@@ -21,10 +21,12 @@ function bdc() {
         for (let i = 0; i < 26; i++) out.push.apply(out, buses[bus][i] ? [buses[bus][i], 0, 0, 0, 100, 0, 0, 0, 0, 0] : [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         return out;
     };
+    const reads = [];
     return {
-        writes,
+        writes, reads,
         physical(t, sid, data) {
             if (sid === 0x22 && data[0] === 0xf1) return Promise.resolve([0x62, 0xf1, data[1], 0x0f, 0x26, 0x80]);
+            if (sid === 0x22) reads.push(data[0]);
             if (sid === 0x22) return Promise.resolve(read(data[0] === BUSES[0].read[0] ? 0 : 1));
             writes.push({ bus: data[0] === BUSES[0].write[0] ? 0 : 1, nad: data[2], on: data[3], bright: data[4], rgb: [data[5], data[6], data[7]] });
             return Promise.resolve([0x6e, data[0], data[1]]);
@@ -374,5 +376,34 @@ module.exports = [
         await wait(20);
         assert.strictEqual(m().power.on, false);
         assert.strictEqual(m().set.base.power.on, true);
+    }],
+    ['a start before the profile is known: the last driver\'s look (ONE LOOK), not the shared one by mode', async () => {
+        const ME = 'de.bmw.infotainment.personalization.UserAccountManager.i02', GUEST = 'de.bmw.infotainment.personalization.UserAccountManager.guest';
+        const a = await boot({ perProfile: true });
+        a.send(SESSION, SESSION, 'currentUserAccountReference', ME);
+        await wait(20);
+        a.model().act.modesOn(false);
+        a.model().act.color([255, 80, 0]);
+        await wait(20);
+        a.send(SESSION, SESSION, 'currentUserAccountReference', GUEST);      // the car signs the guest in as it is left
+        await wait(50);
+        assert.strictEqual(a.model().set.modesOn, true, 'the guest has the shared colours');
+        const b = await boot({ perProfile: true, dir: a.dir });
+        b.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 23 });   // Sport+, no profile yet
+        await wait(300);
+        assert.strictEqual(b.model().set.modesOn, false);
+        const on = b.car.writes.filter((w) => w.on === 1);
+        assert.ok(on.length && on.every((w) => w.rgb[0] === 254 && w.rgb[1] === 80 && w.rgb[2] === 0), JSON.stringify(on.slice(0, 4)));
+        b.send(SESSION, SESSION, 'currentUserAccountReference', ME);
+        await wait(50);
+        assert.strictEqual(b.model().set.modesOn, false);
+    }],
+    ['the lights read once: the next start writes the colours at once and reads nothing', async () => {
+        const a = await boot();
+        assert.ok(a.car.reads.length >= 2);
+        const b = await boot({ dir: a.dir });
+        await wait(100);
+        assert.strictEqual(b.car.reads.length, 0);
+        assert.ok(b.car.writes.some((w) => w.bus === 0) && b.car.writes.some((w) => w.bus === 1));
     }],
 ];

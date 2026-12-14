@@ -38,7 +38,8 @@ function createProfile() {
     const of = (id) => info[id] || (info[id] = { first: null, last: null, type: null });
     const view = (id) => {
         const i = of(id), name = i.first || i.last;
-        return { id, name, guest: guestOf(i.type, name) };
+        // (BMW's guest is '...UserAccountManager.guest': known before its name has come)
+        return { id, name, guest: /\.guest$/i.test(id) || guestOf(i.type, name) };
     };
     return {
         seen(v) {

@@ -5,6 +5,7 @@ module.exports = {
     blendOnChange: true,          // a new look (mode, profile) blends from the old one in 1.5 s (scenes.js ONCE.blend)
     startBright: 80,              // a colour picked where there was the car's own: this brightness (%)
     findAfterMs: 4000,            // the light modules read this long after the start
+    findKnownMs: 45000,           // ... with lights known but one bus never read: later, off the busy start
     findAgainMs: 60000,           // none answered: read again this often ...
     findTries: 10,                // ... this many times
     readFailsForBlind: 2,         // starts in a row whose light reads hung: the write test first (lights.js writeFirst)

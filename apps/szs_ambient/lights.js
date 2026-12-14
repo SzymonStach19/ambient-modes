@@ -75,6 +75,7 @@ class Lights extends EventEmitter {
         this.bdc = BDC;                // where the body module's light functions answer (0x40; another address: _findBdc)
         this.writeFirst = !!o.writeFirst;
         this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
+        this.readFull = false;         // the last find(): every bus answered with its lights
         this.readFail = false;         // the last find(): reads busy or silent (the kind blind mode is for)
     }
 
@@ -203,6 +204,7 @@ class Lights extends EventEmitter {
             // gateway, 0x10, and the head unit refuses 0x40.) Read-only; the lights move there only if one answers.
             if (!r && await this._findBdc()) return this.find(opts);
         }
+        this.readFull = found.length > 0 && !silent.length;
         this.readFail = !found.length && hung === BUSES.length;
         if (this.readFail && !had.length && await this._tryBlind('the light reads failed')) return this.lights;
         if (!found.length && had.length) {
