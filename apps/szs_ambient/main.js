@@ -63,7 +63,13 @@ mgu.run({
             const ui0 = { tab: 0, view: 'look', edit: 'base', zone: 'all', part: 'all', page: 0, list: 'all' };
             const get = (k) => settings.get(k);
             // (until the car says who is signed in: the driver of last time, not the shared colours)
-            const key = () => { const p = prof.current() || { id: known.profile, guest: false }; return looks.keyFor(get('perProfile') === true, p.id, p.guest); };
+            let guestAt = 0;
+            const key = () => {
+                let p = prof.current();
+                // (and while the guest is signed in only for a moment, as the car does at the welcome screen)
+                if (!p || (p.guest && known.profile && Date.now() - guestAt < cfg.guestAfterMs)) p = { id: known.profile, guest: false };
+                return looks.keyFor(get('perProfile') === true, p.id, p.guest);
+            };
             const modesList = () => (phev || cfg.phevByDefault ? D.KIND_MODES.phev : D.KIND_MODES.ice);
 
             /* ---------- the light modules ---------- */
@@ -169,7 +175,9 @@ mgu.run({
                 apply(true); changed();
             }
             const onProfile = guard('profile', (v) => {
-                if (prof.seen(v)) { readName(prof.current().id); profileChanged('signed in'); }
+                if (prof.seen(v)) {
+                    if (prof.current().guest) { guestAt = Date.now(); setTimeout(guard('guest', () => { apply(true); changed(); }), cfg.guestAfterMs + 50); }
+                    readName(prof.current().id); profileChanged('signed in'); }
             });
             ctx.signals.watch(SESSION, SESSION, { currentUserAccountReference: onProfile }, log, { pollMs: 30000 }).then(guard('session', (s) => {
                 log.info('profiles: SessionManager ' + (s.error ? 'error: ' + s.error : 'subscribed'));

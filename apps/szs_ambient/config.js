@@ -11,6 +11,7 @@ module.exports = {
     readFailsForBlind: 2,         // starts in a row whose light reads hung: the write test first (lights.js writeFirst)
     othersCheckMs: 10000,         // IterioDev's Comfort tool looked for this often
     previewMs: 250,               // Przenikanie moving on the cabin picture: a frame this often (screen open only)
+    guestAfterMs: 20000,          // the guest signed in: the last driver's look stays this long (the car signs the guest in for a moment)
     idleMs: 15 * 60000,           // a car that never says its state: not driven nor the app used this long = parked and left
     statusLogMs: 5 * 60000,       // a status line in the log
     // POWER: the car's power now (the engine's kW from torque x revs + the e-motor's from the eDRIVE needle) as a share

@@ -27,6 +27,7 @@ function bdc(layout) {
         physical(t, sid, data) {
             if (sid === 0x22 && data[0] === 0xf1) return Promise.resolve([0x62, 0xf1, data[1], 0x0f, 0x26, 0x80]);
             if (sid === 0x22) return Promise.resolve(read(data[0] === BUSES[0].read[0] ? 0 : 1));
+            if (this.fail > 0) { this.fail--; return Promise.resolve(null); }
             writes.push({ t, bus: data[0] === BUSES[0].write[0] ? 0 : 1, nad: data[2], on: data[3], bright: data[4], rgb: [data[5], data[6], data[7]], secs: data[8] });
             return Promise.resolve([0x6e, data[0], data[1]]);
         },
@@ -127,6 +128,23 @@ module.exports = [
         assert.strictEqual(lights._moveHold(4), 5);              // a short frame: the usual 5 s
         lights._writeMs = 2000;
         assert.strictEqual(lights._moveHold(36), 30);            // at most 30 s
+        lights.stop();
+    }],
+    ['writes unanswered for a moment: each light gets its own colour again, no whole bus in one colour', async () => {
+        const { b, lights } = await start([[0x05, 0x06, 0x07], [0x15]]);
+        const look = L.cleanLook({ color: { rgb: [0, 70, 255], bright: 80 }, anim: 'solid', lights: { '0.1': { rgb: [255, 0, 0], bright: 100, anim: 'solid' } } });
+        lights.show(L.sceneOf(look, Z.zoneOf, require('../../apps/szs_ambient/scenes').partOf).scene);
+        await wait(300);
+        const n = b.writes.length;
+        b.fail = 4;
+        lights._again(); lights._kick();
+        lights._last.forEach((v, k) => lights._last.set(k, Object.assign({}, v, { stale: true })));
+        lights.redraw();
+        await wait(2600);
+        const after = b.writes.slice(n).filter((w) => w.bus === 0);
+        assert.strictEqual(b.fail, 0);
+        assert.ok(after.length >= 3, 'written again after the 2 s pause: ' + after.length);
+        assert.ok(after.every((w) => w.nad !== 0), JSON.stringify(after));
         lights.stop();
     }],
 ];

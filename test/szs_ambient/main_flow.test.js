@@ -53,7 +53,7 @@ async function boot(opts) {
     require.cache['fake:mgu'] = { id: 'fake:mgu', filename: 'fake:mgu', loaded: true, exports: fakeMgu };
     require.cache['fake:diag'] = { id: 'fake:diag', filename: 'fake:diag', loaded: true, exports: { Diag: FakeDiag } };
     const cfg = require(path.join(APP, 'config'));
-    cfg.findAfterMs = 5; cfg.othersCheckMs = 60000;
+    cfg.findAfterMs = 5; cfg.guestAfterMs = o.guestAfterMs || 0; cfg.othersCheckMs = 60000;
     const P = require(path.join(APP, 'pages'));
     const draw = P.draw;
     P.draw = (tab, cv, t, m) => { model = m; return draw(tab, cv, t, m); };
@@ -397,6 +397,18 @@ module.exports = [
         b.send(SESSION, SESSION, 'currentUserAccountReference', ME);
         await wait(50);
         assert.strictEqual(b.model().set.modesOn, false);
+    }],
+    ['the guest signed in for a moment (the welcome screen): the driver\'s look stays; for good: the shared one', async () => {
+        const ME = 'de.bmw.infotainment.personalization.UserAccountManager.i02', GUEST = 'de.bmw.infotainment.personalization.UserAccountManager.guest';
+        const h = await boot({ perProfile: true, guestAfterMs: 300 });
+        h.send(SESSION, SESSION, 'currentUserAccountReference', ME);
+        await wait(20);
+        h.model().act.modesOn(false);
+        h.send(SESSION, SESSION, 'currentUserAccountReference', GUEST);
+        await wait(100);
+        assert.strictEqual(h.model().set.modesOn, false);
+        await wait(400);
+        assert.strictEqual(h.model().set.modesOn, true);
     }],
     ['the lights read once: the next start writes the colours at once and reads nothing', async () => {
         const a = await boot();

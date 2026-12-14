@@ -15,7 +15,7 @@
  * flash(rgb, ms) lays a colour over everything for a moment; overlay(key, test, at) lays one over the lights test(light)
  * picks until overlay(key, null) - at(ms, on) with on flipping each frame, so a blink is as fast as the writes go (the turn signal's glow, an open door; the rest keep the scene, or the car's own
  * colour); dim(f) scales the brightness (night). Writes that fail
- * in a row (the car switched off, the BDC asleep) pause the writing for 10 s. hold(key, true) stops the writing while
+ * in a row (the car switched off, the BDC asleep) pause the writing for 2 s, then 4, 8, 10 s. hold(key, true) stops the writing while
  * something else talks to the body controller (the strobe: the gateway takes one request at a time, and ours in
  * between got its requests refused); it resolves once no write of ours is under way. hold(key, false) goes on.
  *
@@ -36,7 +36,7 @@ const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('
 const S = require('./scenes');
 
 const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
-const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
+const PAUSE_MS = 2000, PAUSE_MAX_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
 const ALL = 0;                 // NAD 0: every light of the bus
 const AGAIN_MS = 700;          // a still colour's (or a give-back's) writes once more, this long after the last of them
 const HOLD_WAIT_MS = 3000;     // hold(): the longest it waits for a write (or read-back) of ours under way
@@ -65,7 +65,7 @@ class Lights extends EventEmitter {
         this._gave = [];               // the buses last given back (given back once more)
         this._checkAt = 0; this._checks = 0; this._checkOff = false;
         this._running = false; this._timer = null; this._stopped = false;
-        this._fails = 0; this._pauseTill = 0; this._frame = null; this._frames = [];
+        this._fails = 0; this._pauses = 0; this._pauseTill = 0; this._frame = null; this._frames = [];
         this.writes = 0; this._times = [];
         this._writeMs = WRITE_MS;      // a write's time, measured (average)
         this._lead = 0;                // the bus a frame starts with (each frame the other)
@@ -386,7 +386,7 @@ class Lights extends EventEmitter {
                 // a light that moves holds its colour a short time (renewed often), a still one long (a still light in a
                 // moving look held 5 s too, and with every light renewed one by one some ran out: the car's colour showed)
                 const renew = it.moving ? MOVE_RENEW_MS : RENEW_MS, hold = it.moving ? this._moveHold(this._frame.n) : HOLD_S;
-                const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had) || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
+                const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had) || had.stale || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
                 if (!due) continue;
                 this._frame.wrote = true;
                 return { lights: it.lights, want: it.want, hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) };
@@ -454,7 +454,7 @@ class Lights extends EventEmitter {
     _again() {
         if (this._checkOff) { this._gave.forEach((bus) => this._release.push({ bus, again: true })); this._gave = []; }
         // (written again as a renewal is, colour unchanged: no NAD 0 over lights of another colour, #264)
-        else this._sentNow.forEach((l) => { const had = this._last.get(l); if (had) this._last.set(l, Object.assign({}, had, { at: -Infinity })); });
+        else this._sentNow.forEach((l) => { const had = this._last.get(l); if (had) this._last.set(l, Object.assign({}, had, { stale: true })); });
         this._sentNow.clear();
         this._frame = null;
     }
@@ -517,7 +517,7 @@ class Lights extends EventEmitter {
                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
                 try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10 }); } catch (e) { this.error = String(e && e.message || e); }
                 if (reply && reply[0] === 0x6e) {
-                    this._fails = 0; this.writes++; this._times.push(this.now());
+                    this._fails = 0; this._pauses = 0; this.writes++; this._times.push(this.now());
                     const took = this.now() - sent;
                     if (took >= 0 && took < 5000) this._writeMs = this._writeMs * 0.8 + took * 0.2;
                     // (a bus given back: once more later; one not taken is not)
@@ -535,8 +535,14 @@ class Lights extends EventEmitter {
                     this.error = reply ? 'the body module refused (' + (reply[2] || 0).toString(16) + ')' : this.error || 'no answer from the body module';
                     if (++this._fails >= FAILS) {
                         this.log.warn('lights: ' + this.error + ', pausing');
-                        this._fails = 0; this._pauseTill = this.now() + PAUSE_MS;
-                        this._last.clear();
+                        this._fails = 0; this._pauseTill = this.now() + Math.min(PAUSE_MAX_MS, PAUSE_MS * Math.pow(2, this._pauses++));
+                        // written again, but each light whose colour still holds its own: all forgotten, a look of many
+                        // colours began again with NAD 0, the whole cabin in one colour for seconds (seen as a "reset")
+                        const t = this.now();
+                        Array.from(this._last).forEach((x) => {
+                            if (t - x[1].at < x[1].hold * 1000) this._last.set(x[0], Object.assign({}, x[1], { stale: true }));
+                            else this._last.delete(x[0]);
+                        });
                         this.emit('change');
                     }
                 }
