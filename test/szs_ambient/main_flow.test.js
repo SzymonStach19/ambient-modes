@@ -418,4 +418,33 @@ module.exports = [
         assert.strictEqual(b.car.reads.length, 0);
         assert.ok(b.car.writes.some((w) => w.bus === 0) && b.car.writes.some((w) => w.bus === 1));
     }],
+    ['a whole drive as the guest in Hybrid: one steady colour from the first sign-in on', async () => {
+        const ME = 'de.bmw.infotainment.personalization.UserAccountManager.i02', GUEST = 'de.bmw.infotainment.personalization.UserAccountManager.guest';
+        const a = await boot({ perProfile: true });
+        a.send(SESSION, SESSION, 'currentUserAccountReference', ME);
+        await wait(20);
+        a.model().act.modesOn(false);
+        a.model().act.color([255, 80, 0]);
+        await wait(20);
+        const h = await boot({ perProfile: true, dir: a.dir, guestAfterMs: 1500 });
+        h.send(SESSION, SESSION, 'currentUserAccountReference', GUEST);      // the guest from the start: no driver before
+        h.send(ACCOUNT, GUEST, 'name', 'Guest');
+        await wait(1900);                                                    // (the blend from the driver's look)
+        const n = h.car.writes.length, mode = (v) => h.send(FES, '1', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: v });
+        const EFF2 = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2', CDSI = 'de.bmw.infotainment.vehicle.CDS';
+        const names = ['PHEV_HYBRID_ECO', 'PHEV_HYBRID_COMFORT', 'PHEV_BATTERYCONTROL', 'SIGNAL_UNBEFUELLT', 'PHEV_HYBRID_STANDARD'];
+        for (let i = 0; i < 20; i++) {
+            mode(names[i % names.length]);
+            h.send(SESSION, SESSION, 'currentUserAccountReference', GUEST);  // read again, as every 30 s
+            h.send(EFF2, '1', 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: 100, displayActualValuePowerRelativeRecuperation: 0 });
+            h.send(FES, '1', 'statusActualValueTorque2', { actualValueTorqueCrankshaft: 3000 });
+            h.send(CDSI, '1', 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 16000 });
+            await wait(100);
+        }
+        h.model().act.view('look');
+        await wait(300);
+        const odd = h.car.writes.slice(n).filter((w) => w.on !== 1 || Math.abs(w.rgb[0]) > 2 || Math.abs(w.rgb[1] - 70) > 2 || w.rgb[2] < 252);
+        assert.deepStrictEqual(odd.slice(0, 3), [], 'a change of colour');
+        assert.strictEqual(h.model().set.modesOn, true);
+    }],
 ];

@@ -175,8 +175,10 @@ mgu.run({
                 apply(true); changed();
             }
             const onProfile = guard('profile', (v) => {
+                const before = prof.current();
                 if (prof.seen(v)) {
-                    if (prof.current().guest) { guestAt = Date.now(); setTimeout(guard('guest', () => { apply(true); changed(); }), cfg.guestAfterMs + 50); }
+                    // (only after a driver: the guest signed in from the start is the one driving, the shared look at once)
+                    if (before && !before.guest && prof.current().guest) { guestAt = Date.now(); setTimeout(guard('guest', () => { apply(true); changed(); }), cfg.guestAfterMs + 50); }
                     readName(prof.current().id); profileChanged('signed in'); }
             });
             ctx.signals.watch(SESSION, SESSION, { currentUserAccountReference: onProfile }, log, { pollMs: 30000 }).then(guard('session', (s) => {

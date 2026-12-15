@@ -538,7 +538,8 @@ class Lights extends EventEmitter {
                         this._fails = 0; this._pauseTill = this.now() + Math.min(PAUSE_MAX_MS, PAUSE_MS * Math.pow(2, this._pauses++));
                         // written again, but each light whose colour still holds its own: all forgotten, a look of many
                         // colours began again with NAD 0, the whole cabin in one colour for seconds (seen as a "reset")
-                        const t = this.now();
+                        const t = this.now(), gone = Array.from(this._last.values()).filter((x) => t - x.at >= x.hold * 1000).length;
+                        if (gone) this.log.warn('lights: ' + gone + ' of ' + this._last.size + ' back in the car\'s own colour meanwhile');
                         Array.from(this._last).forEach((x) => {
                             if (t - x[1].at < x[1].hold * 1000) this._last.set(x[0], Object.assign({}, x[1], { stale: true }));
                             else this._last.delete(x[0]);
