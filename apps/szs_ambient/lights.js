@@ -10,12 +10,15 @@
  * gets one write for the colour most of its lights want, then single writes only for the lights that differ - a
  * whole-car colour is 2 writes instead of 19. The 6E answer does not prove a light took it: a still colour's writes
  * are sent once more AGAIN_MS after the last of them (no read-back: two reads would hold the gateway for seconds). A
- * still colour holds 60 s and is written again every 40 s, a moving one holds 5 s. carColour() gives every light back
+ * still colour holds 60 s and is written again every 40 s, a moving one holds 30 s and two frames more. carColour() gives every light back
  * to the car (NAD 0 off, sent once more).
  * flash(rgb, ms) lays a colour over everything for a moment; overlay(key, test, at) lays one over the lights test(light)
  * picks until overlay(key, null) - at(ms, on) with on flipping each frame, so a blink is as fast as the writes go (the turn signal's glow, an open door; the rest keep the scene, or the car's own
  * colour); dim(f) scales the brightness (night). Writes that fail
- * in a row (the car switched off, the BDC asleep) pause the writing for 2 s, then 4, 8, 10 s. hold(key, true) stops the writing while
+ * in a row (the car switched off, the BDC asleep) pause the writing for 2 s, then 4, 8, 10 s. The gateway itself turns
+ * requests away at times, mostly 10 to 20 s after the head unit comes into use and for up to 21 s (a G05's logs): then
+ * the pauses stay at 2 s, a give-back is tried for longer, and the lights keep the last colour, as it holds longer than
+ * that. hold(key, true) stops the writing while
  * something else talks to the body controller (the strobe: the gateway takes one request at a time, and ours in
  * between got its requests refused); it resolves once no write of ours is under way. hold(key, false) goes on.
  *
@@ -35,16 +38,18 @@ const EventEmitter = require('events');
 const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('./lin');
 const S = require('./scenes');
 
-const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
+const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 30, MOVE_RENEW_MS = 3000;
 const PAUSE_MS = 2000, PAUSE_MAX_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
+const BUSY_PAUSES = 8, RELEASE_BUSY_TRIES = 20;     // the gateway busy: this many pauses stay short, a give-back is tried this often
 const ALL = 0;                 // NAD 0: every light of the bus
 const AGAIN_MS = 700;          // a still colour's (or a give-back's) writes once more, this long after the last of them
 const HOLD_WAIT_MS = 3000;     // hold(): the longest it waits for a write (or read-back) of ours under way
 const BUSY_TRIES = 6, BUSY_MS = 400;   // a read answered "busy": asked again up to 6 times, 0.4 s, 0.8 s, ... apart
 const WRITE_MS = 250;          // one write's time, until measured
-const MOVE_HOLD_MAX_S = 30;    // a moving light's hold: at least MOVE_HOLD_S, twice a frame's time when that is longer, at most this
+const MOVE_HOLD_MAX_S = 60;    // a moving light's hold: MOVE_HOLD_S and twice a frame's time, at most this
 
 const echo = (sid, did) => (u) => (u[0] === sid + 0x40 && u[1] === did[0] && u[2] === did[1]) || (u[0] === 0x7f && u[1] === sid);
+const turnedAway = (e) => /TEMPORARILY_NOT_ACCEPTED|BUSY/i.test(String(e && e.message || e));      // by the gateway, not the body module
 const same = (a, b) => !!a && !!b && Math.abs(a.bright - b.bright) < 2 && a.rgb.every((x, i) => Math.abs(x - b.rgb[i]) < 3);
 
 class Lights extends EventEmitter {
@@ -383,7 +388,7 @@ class Lights extends EventEmitter {
                 const it = this._frame.todo.shift();
                 // renewed in time for its hold, which may be a shorter one than now's (#197: a blink's writes hold 5 s,
                 // and the still colour after it was renewed only after 40 s: the car's own colour in between)
-                // a light that moves holds its colour a short time (renewed often), a still one long (a still light in a
+                // a light that moves holds its colour a shorter time (renewed often), a still one long (a still light in a
                 // moving look held 5 s too, and with every light renewed one by one some ran out: the car's colour showed)
                 const renew = it.moving ? MOVE_RENEW_MS : RENEW_MS, hold = it.moving ? this._moveHold(this._frame.n) : HOLD_S;
                 const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had) || had.stale || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
@@ -396,11 +401,11 @@ class Lights extends EventEmitter {
     }
 
     /**
-     * A moving light's hold (s) in a frame of n writes: its next write comes a frame later, so the hold lasts two frames
-     * (with 36 lights in a look of many colours a frame took ~10 s, the 5 s hold ran out and the lights written last,
-     * the dash, showed the car's colour in between).
+     * A moving light's hold (s) in a frame of n writes: its next write comes a frame later (with 36 lights in a look of many
+     * colours a frame took ~10 s), and the gateway may take nothing for 21 s meanwhile. With a hold of 5 s some lights showed
+     * the car's colour then, seen as a "reset". Given back, a light takes the car's colour at once whatever its hold.
      */
-    _moveHold(n) { return Math.min(MOVE_HOLD_MAX_S, Math.max(MOVE_HOLD_S, Math.ceil(2 * (n || 1) * this._writeMs / 1000) + 2)); }
+    _moveHold(n) { return Math.min(MOVE_HOLD_MAX_S, MOVE_HOLD_S + Math.ceil(2 * (n || 1) * this._writeMs / 1000)); }
 
     /**
      * One frame's writes: for each bus the colour most of its lights want, as one write to all of them (NAD 0), then
@@ -512,10 +517,10 @@ class Lights extends EventEmitter {
                     if (this.scene || moving || this._checkAt) this._timer = setTimeout(() => this._kick(), next);
                     return;
                 }
-                let reply = null;
+                let reply = null, busy = false;
                 const sent = this.now();
                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
-                try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10 }); } catch (e) { this.error = String(e && e.message || e); }
+                try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10 }); } catch (e) { this.error = String(e && e.message || e); busy = turnedAway(e); }
                 if (reply && reply[0] === 0x6e) {
                     this._fails = 0; this._pauses = 0; this.writes++; this._times.push(this.now());
                     const took = this.now() - sent;
@@ -531,11 +536,12 @@ class Lights extends EventEmitter {
                 } else {
                     // a give-back not taken: tried RELEASE_TRIES times, then left (the light's colour runs out by itself
                     // within its hold), so a body module that has gone to sleep is not asked again and again
-                    if (w.off && (w.r.tries || 0) + 1 < RELEASE_TRIES) this._release.push(Object.assign({}, w.r, { tries: (w.r.tries || 0) + 1 }));
+                    // (the gateway busy: it will take it, so for longer)
+                    if (w.off && (w.r.tries || 0) + 1 < (busy ? RELEASE_BUSY_TRIES : RELEASE_TRIES)) this._release.push(Object.assign({}, w.r, { tries: (w.r.tries || 0) + 1 }));
                     this.error = reply ? 'the body module refused (' + (reply[2] || 0).toString(16) + ')' : this.error || 'no answer from the body module';
                     if (++this._fails >= FAILS) {
                         this.log.warn('lights: ' + this.error + ', pausing');
-                        this._fails = 0; this._pauseTill = this.now() + Math.min(PAUSE_MAX_MS, PAUSE_MS * Math.pow(2, this._pauses++));
+                        this._fails = 0; this._pauseTill = this.now() + Math.min(PAUSE_MAX_MS, PAUSE_MS * Math.pow(2, Math.max(0, this._pauses++ - (busy ? BUSY_PAUSES : 0))));
                         // written again, but each light whose colour still holds its own: all forgotten, a look of many
                         // colours began again with NAD 0, the whole cabin in one colour for seconds (seen as a "reset")
                         const t = this.now(), gone = Array.from(this._last.values()).filter((x) => t - x.at >= x.hold * 1000).length;

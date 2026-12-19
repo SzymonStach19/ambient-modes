@@ -42,6 +42,29 @@ async function start(layout) {
 }
 const lastOn = (b, bus, nad) => b.writes.filter((w) => w.bus === bus && (w.nad === nad || w.nad === 0)).pop();
 
+/**
+ * The lights on a clock 20 times as fast, over a body module that keeps each light's colour for its hold: one write takes 200 ms,
+ * and between away[0] and away[1] the gateway turns every one away, 1.1 s later (the retries), as diag.js tells it.
+ */
+function at20() {
+    const FAST = 20, real = global.setTimeout, t0 = Date.now();
+    global.setTimeout = (f, ms) => real(f, (ms || 0) / FAST);
+    const c = { away: [], writes: [], until: new Map(), now: () => (Date.now() - t0) * FAST, sleep: (ms) => new Promise((res) => real(res, ms / FAST)), end() { global.setTimeout = real; } };
+    const known = [];                // 36 lights, as many as an X5 G05 has
+    for (let i = 0; i < 36; i++) known.push({ bus: i % 2, nad: (i >> 1) + 1, name: 'light ' + (i % 2 + 1) + '.' + ((i >> 1) + 1), part: 'upper', x: i % 2, y: i / 36 });
+    const physical = async (t, sid, data) => {
+        if (c.now() >= c.away[0] && c.now() < c.away[1]) { await c.sleep(1100); throw new Error('transport refused: APP_REQUEST_TEMPORARILY_NOT_ACCEPTED'); }
+        await c.sleep(200);
+        const bus = data[0] === BUSES[0].write[0] ? 0 : 1;
+        c.writes.push({ t: c.now(), bus, nad: data[2] });
+        known.forEach((l) => { if (l.bus === bus && (l.nad === data[2] || data[2] === 0)) { if (!data[3]) c.until.delete(l); else c.until.set(l, c.now() + data[8] * 1000); } });
+        return [0x6e, data[0], data[1]];
+    };
+    c.ours = () => known.filter((l) => c.until.has(l) && c.until.get(l) > c.now());
+    c.fallen = () => known.filter((l) => !c.until.has(l) || c.until.get(l) <= c.now()).map((l) => l.name);
+    return { c, lights: new Lights({ diag: { physical }, log: quiet, known, now: c.now }) };
+}
+
 module.exports = [
     ['the modules are found and named into zones', async () => {
         const { lights } = await start();
@@ -102,7 +125,7 @@ module.exports = [
         const RED = { rgb: [255, 0, 0], bright: 100 }, BLUE = { rgb: [0, 0, 255], bright: 100 };
         const look = L.cleanLook({ color: { rgb: [0, 70, 255], bright: 80 }, anim: 'solid', lights: { '0.1': { rgb: [255, 0, 0], bright: 100, anim: 'cycle', colors: [RED, BLUE], speed: 3 } } });
         lights.show(L.sceneOf(look, Z.zoneOf, require('../../apps/szs_ambient/scenes').partOf).scene);
-        await wait(7000);                                    // (a moving light's hold is 5 s, renewed every 3 s)
+        await wait(7000);                                    // (a moving light's colour is renewed every 3 s)
         const bus0 = b.writes.filter((w) => w.bus === 0 && w.on === 1);
         assert.ok(bus0.every((w) => w.nad !== 0), 'no NAD 0 over the cycling light');
         assert.ok(bus0.filter((w) => w.nad === 1).length >= 5, 'the cycling light written often: ' + bus0.length);
@@ -121,14 +144,47 @@ module.exports = [
         assert.ok(dash >= 0 && dash <= 1, 'the dash among the first two writes, not after bus 1\'s six: ' + dash);
         lights.stop();
     }],
-    ['a moving look\'s hold lasts two frames when a frame is long (the dash\'s colour does not run out)', async () => {
+    ['a moving look\'s hold lasts two frames and 30 s more (a gateway that takes nothing), at most 60 s', async () => {
         const { lights } = await start();
         lights._writeMs = 280;
-        assert.strictEqual(lights._moveHold(36), 23);            // 36 writes of 0.28 s: a 10 s frame, held 23 s
-        assert.strictEqual(lights._moveHold(4), 5);              // a short frame: the usual 5 s
+        assert.strictEqual(lights._moveHold(36), 51);            // 36 writes of 0.28 s: a 10 s frame
+        assert.strictEqual(lights._moveHold(4), 33);
         lights._writeMs = 2000;
-        assert.strictEqual(lights._moveHold(36), 30);            // at most 30 s
+        assert.strictEqual(lights._moveHold(36), 60);
         lights.stop();
+    }],
+    ['the gateway turns everything away for 21 s: no light falls back to the car\'s colour, the look goes on soon after', async () => {
+        const { c, lights } = at20(), colors = [{ rgb: [255, 0, 0], bright: 80 }, { rgb: [0, 0, 255], bright: 80 }];
+        try {
+            const own = (l) => ({ rgb: [l.nad * 12, 0, l.bus * 200], bright: 80 }), one = { upper: colors[0], lower: colors[0], speed: 2 };
+            // the whole cabin in one moving colour; every light in its own, one write each
+            for (const scene of [{ kind: 'cycle', colors }, { kind: 'breathing', pick: own }]) {
+                c.away = [];
+                const kind = scene.kind;
+                lights.show(Object.assign(scene, one));
+                await c.sleep(25000);
+                const from = c.now(), till = from + 21000;
+                c.away = [from, till];
+                while (c.now() < till + 12000) {
+                    assert.deepStrictEqual(c.fallen(), [], kind + ': ' + Math.round((c.now() - from) / 1000) + ' s after the first refusal');
+                    await c.sleep(300);
+                }
+                const next = c.writes.filter((w) => w.t > till)[0].t - till;
+                assert.ok(next <= 4500, kind + ': written again after ' + next + ' ms');
+            }
+        } finally { lights.stop(); c.end(); }
+    }],
+    ['given back while the gateway turns everything away: still given back, not left to run out', async () => {
+        const { c, lights } = at20();
+        try {
+            lights.show({ kind: 'breathing', upper: { rgb: [255, 0, 0], bright: 80 }, lower: { rgb: [255, 0, 0], bright: 80 }, speed: 2 });
+            await c.sleep(3000);
+            assert.strictEqual(c.ours().length, 36);
+            c.away = [c.now(), c.now() + 12000];
+            lights.carColour();
+            await c.sleep(17000);
+            assert.strictEqual(c.ours().length, 0);
+        } finally { lights.stop(); c.end(); }
     }],
     ['writes unanswered for a moment: each light gets its own colour again, no whole bus in one colour', async () => {
         const { b, lights } = await start([[0x05, 0x06, 0x07], [0x15]]);

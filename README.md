@@ -82,7 +82,7 @@ on cars; `lin.js`, `lights.js` and `scenes.js` come from there. The **gate** `ga
 - writing one module's colour (`2E DA5E` / `2E E3D1`, 7 bytes).
 
 Everything else is refused before it reaches the car: sessions, resets, codings, routines and other writes. A still
-colour holds for 60 s and is renewed; a moving one holds for 5 s. When a whole bus has one colour it goes in one write
+colour holds for 60 s and is renewed; a moving one holds for about 30 s. When a whole bus has one colour it goes in one write
 to all its lights (NAD 0), so lights the controller does not list get it too. If the app stops, the modules go back
 to the car's colour on their own within 254 s at most.
 
